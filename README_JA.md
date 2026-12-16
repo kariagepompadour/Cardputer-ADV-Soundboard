@@ -9,6 +9,8 @@
 
 # 🎛️ Cardputer ADV Soundboard
 
+<a href="./poster_JA.png"><img src="./poster_JA.png" width="640" alt="Cardputer ADV Soundboard 紹介ポスター"></a>
+
 **M5Stack Cardputer ADV 向けの子どもも楽しく遊べる36キー・サウンドボード＆16×16ドット絵アニメプレイヤー（ブラウザ完結の音声トリミング＆ドット絵スタジオ付き）**
 
 </div>

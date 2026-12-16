@@ -9,6 +9,8 @@
 
 # 🎛️ Cardputer ADV Soundboard
 
+<a href="./poster.png"><img src="./poster.png" width="640" alt="Cardputer ADV Soundboard overview"></a>
+
 **A kid-friendly 36-key soundboard & 16×16 pixel-art animation player for M5Stack Cardputer ADV — complete with a browser-based audio trimmer & pixel-art studio.**
 
 </div>
