@@ -1,9 +1,16 @@
+#define SB_USB_ONLY
+#define SB_USB_ONLY
+#ifndef SB_USB_ONLY
+#include <WiFi.h>
+#endif
+#include <Preferences.h>
+#include <esp_sntp.h>
 #include <M5Cardputer.h>
 #include "sound_pack.h"
 #include "opening.h"
 
 // ==========================================
-// Cardputer ADV Soundboard (v7.8)
+// Cardputer ADV Soundboard (v7.9h-M)
 // ==========================================
 static constexpr int SCREEN_W   = 240;
 static constexpr int SCREEN_H   = 135;
@@ -32,18 +39,7 @@ const char* KEY_ROWS[4]   = { "1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"
 const int   ROW_OFFSET[4] = { 0, 0, 1, 2 };
 
 bool overview = true;
-constexpr uint32_t OVERVIEW_TIMEOUT_MS = 3000;
 uint32_t lastKeyTime = 0;
-bool escHeld = false;
-
-bool updateViewKeys(uint32_t now, bool anyKey, bool escDown) {
-  if (anyKey) lastKeyTime = now;
-  if (escDown && !escHeld) overview = !overview;
-  escHeld = escDown;
-  if (overview && !anyKey && uint32_t(now - lastKeyTime) >= OVERVIEW_TIMEOUT_MS)
-    overview = false;
-  return escDown;
-}
 int currentIndex = 0;
 int volumeLevel  = 4;
 bool isPlaying   = false;
@@ -69,7 +65,16 @@ void drawSprite16(LGFX_Sprite &dst, const SoundItem &item, int cx, int cy, bool 
   }
 }
 
-void selectSound(int newIdx) {
+void navigationCue() {
+  // Quiet cursor cue: 16/127 peak (-18 dB), same pitch and duration.
+  // Static storage keeps the samples valid during asynchronous playback.
+  static constexpr uint8_t cursorWave[] = {
+    134,139,143,144,143,139,134,128,122,117,113,112,113,117,122,128
+  };
+  M5Cardputer.Speaker.tone(1200, 15, -1, true, cursorWave, sizeof(cursorWave));
+}
+
+void selectSound(int newIdx, bool cue) {
   if (TOTAL_SOUNDS <= 0) return;
   if (newIdx < 0) newIdx = TOTAL_SOUNDS - 1;
   if (newIdx >= TOTAL_SOUNDS) newIdx = 0;
@@ -77,12 +82,7 @@ void selectSound(int newIdx) {
   currentIndex = newIdx;
   isPlaying = false;
   M5Cardputer.Speaker.stop();
-  // Quiet cursor cue: 16/127 peak (-18 dB), same pitch and duration.
-  // Static storage keeps the samples valid during asynchronous playback.
-  static constexpr uint8_t cursorWave[] = {
-    134,139,143,144,143,139,134,128,122,117,113,112,113,117,122,128
-  };
-  M5Cardputer.Speaker.tone(1200, 15, -1, true, cursorWave, sizeof(cursorWave));
+  if (cue) navigationCue();
 }
 
 int findSoundByKey(char k) {
@@ -93,7 +93,7 @@ int findSoundByKey(char k) {
 }
 
 // Follow the physical key positions even when the pack omits empty slots.
-void moveCursor(int dx, int dy) {
+void moveCursor(int dx, int dy, bool cue) {
   if (!TOTAL_SOUNDS) return;
   overview = true;
   isPlaying = false;
@@ -112,7 +112,7 @@ void moveCursor(int dx, int dy) {
         int idx = findSoundByKey(KEY_ROWS[row][k]);
         if (idx >= 0) { best = idx; distance = delta; }
       }
-      if (best >= 0) { selectSound(best); return; }
+      if (best >= 0) { selectSound(best, cue); return; }
     }
     return;
   }
@@ -213,8 +213,8 @@ void renderUI() {
   canvas.setTextColor(0x7BEF);
   canvas.printf("Fn+-:%s  ESC:%s", langJP ? "JP" : "EN", langJP ? "ICHIRAN" : "GRID");
 
-  canvas.setCursor(188, 28);
-  canvas.printf("%d/%d", currentIndex + 1, TOTAL_SOUNDS);
+  canvas.setCursor(172, 28);
+  canvas.printf("TAB %d/%d", currentIndex + 1, TOTAL_SOUNDS);
 
   drawSprite16(canvas, item, SCREEN_W / 2, 68, isPlaying, frame);
 
@@ -235,7 +235,7 @@ void renderUI() {
 enum class BootStage { WaitIdle, Title, WaitRelease, Ready };
 BootStage bootStage = BootStage::WaitIdle;
 
-static constexpr char FW_VERSION[] = "7.8";
+static constexpr char FW_VERSION[] = "7.9h-M";
 static constexpr int ART_HEIGHT = 124;
 void showOpening() {
   static_assert(sizeof(openingPixels)/sizeof(openingPixels[0]) == SCREEN_W*ART_HEIGHT, "Opening size");
@@ -279,6 +279,16 @@ bool handleOpening(bool pressed, uint32_t now) {
   return true;
 }
 
+#include "reels.h"
+void directKey(int idx, bool wake) {
+  if (!wake && !overview && idx == currentIndex) {
+    triggerPlay();
+    return;
+  }
+  selectSound(idx, false);
+  overview = false;
+}
+
 void setup() {
   auto cfg = M5.config();
   M5Cardputer.begin(cfg, true);
@@ -293,10 +303,13 @@ void setup() {
   M5Cardputer.Speaker.setVolume(volumeLevel * 45);
 
   showOpening();
+  Reels::begin();
 }
 
 void loop() {
   M5Cardputer.update();
+  Reels::usbClock(millis());
+  Reels::tick(millis());
 
   const bool changed = M5Cardputer.Keyboard.isChange();
   const bool pressed = M5Cardputer.Keyboard.isPressed() != 0;
@@ -307,11 +320,56 @@ void loop() {
   for (auto c : status.word) if (c == 27 || c == 96 || c == '~') esc = true;
   for (auto hid : status.hid_keys) if (hid == 0x29 || hid == 0x35) esc = true;
   const uint32_t now = millis();
-  if (changed) lastKeyTime = now;
-  const bool escActive = updateViewKeys(now, pressed, pressed && esc);
-  // Track individual edges even when a second key changes the keyboard state.
+  char typed=0;
+  for(auto c:status.word)if(c>=32&&c<=126)typed=c;
   static uint64_t heldSlots = 0;
   static bool heldPlay = false;
+  static char heldArrow = 0;
+  char arrow = 0;
+  for (auto hid : status.hid_keys) {
+    if (hid == 0x50) arrow = ',';
+    if (hid == 0x4F) arrow = '/';
+    if (hid == 0x52) arrow = ';';
+    if (hid == 0x51) arrow = '.';
+  }
+  if (!arrow && typed && strchr(",/;.", typed)) arrow = typed;
+  const bool wake = Reels::page == Reels::Clock && pressed && !Reels::blocked && !status.tab;
+  // Consume the entire wake press, including HID-only arrows.
+  if (wake && (arrow || typed || esc || status.enter || status.del)) {
+    Reels::go(Reels::Board);
+    Reels::blocked = true;
+    lastKeyTime = now;
+    if (esc) { overview = true; navigationCue(); }
+    else if (arrow) moveCursor((arrow=='/')-(arrow==','), (arrow=='.')-(arrow==';'), false);
+    else if (status.enter || typed==' ') overview = false;
+    else if (isalnum((unsigned char)typed)) {
+      int idx = findSoundByKey(tolower((unsigned char)typed));
+      if (idx >= 0) directKey(idx, true);
+    }
+    renderUI();
+    delay(8);
+    return;
+  }
+  if (changed || pressed) lastKeyTime = now;
+  const auto priorPage = Reels::page;
+  if(Reels::handle(pressed,status.tab,status.enter,status.del,esc,typed,now)){
+    if (pressed && (status.tab || esc) && priorPage != Reels::page) navigationCue();
+    heldSlots = 0;
+    heldPlay = false;
+    heldArrow = 0;
+    delay(8);return;
+  }
+  // With no automatic clock, restore the original silent grid timeout.
+  if (overview && !pressed && (!Reels::base || !Reels::enabled)
+      && uint32_t(now - lastKeyTime) >= 3000U) {
+    overview = false;
+  }
+  const bool newArrow = pressed && arrow && arrow != heldArrow;
+  heldArrow = pressed ? arrow : 0;
+  if (pressed && esc && !overview) {
+    overview = true;
+    navigationCue();
+  }
   uint64_t slots = 0;
   bool play = pressed && status.enter;
   if (pressed) {
@@ -327,54 +385,30 @@ void loop() {
   heldSlots = slots;
   heldPlay = play;
   if (newSlots || newPlay) lastKeyTime = now;
-  if ((changed || newSlots || newPlay) && pressed && !escActive) {
+  if ((changed || newSlots || newPlay || newArrow) && pressed && !esc) {
 
     if (play) {
       if (newPlay) triggerPlay();
     } else {
-      bool handled = false;
-
-      for (auto hid : status.hid_keys) {
-        if (hid == 0x50) { moveCursor(-1, 0); handled = true; }
-        if (hid == 0x4F) { moveCursor(1, 0); handled = true; }
-        if (hid == 0x52) { moveCursor(0, -1); handled = true; }
-        if (hid == 0x51) { moveCursor(0, 1);  handled = true; }
-      }
-
-      if (!handled) {
+      if (arrow) {
+        if (newArrow) moveCursor((arrow=='/')-(arrow==','), (arrow=='.')-(arrow==';'), true);
+      } else {
         for (auto c : status.word) {
           char lowerC = tolower(c);
           if (status.fn && c == '-') {
             langJP = !langJP;
             M5Cardputer.Speaker.tone(1500, 15);
-            handled = true;
-          } else if (c == ',') {
-            moveCursor(-1, 0);
-            handled = true;
-          } else if (c == '/') {
-            moveCursor(1, 0);
-            handled = true;
-          } else if (c == ';') {
-            moveCursor(0, -1);
-            handled = true;
-          } else if (c == '.') {
-            moveCursor(0, 1);
-            handled = true;
           } else if (c == '+' || c == '=') {
             volumeLevel = min(5, volumeLevel + 1);
             M5Cardputer.Speaker.setVolume(volumeLevel * 45);
-            handled = true;
           } else if (c == '-' || c == '_') {
             volumeLevel = max(1, volumeLevel - 1);
             M5Cardputer.Speaker.setVolume(volumeLevel * 45);
-            handled = true;
           } else if (isalnum(lowerC)) {
             int targetIdx = findSoundByKey(lowerC);
             if (targetIdx >= 0 && targetIdx < 64 && (newSlots & (1ULL << targetIdx))) {
-              if (targetIdx == currentIndex) triggerPlay();
-              else selectSound(targetIdx);
-              handled = true;
-            }
+              directKey(targetIdx, false);
+              }
           }
         }
       }
