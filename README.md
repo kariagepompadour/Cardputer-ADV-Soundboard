@@ -9,13 +9,13 @@
 
 # 🎛️ Cardputer ADV Soundboard
 
-<a href="./poster.png"><img src="./poster.png" width="640" alt="Cardputer ADV Soundboard overview"></a>
-
 **A kid-friendly 36-key soundboard & 16×16 pixel-art animation player for M5Stack Cardputer ADV — complete with a browser-based audio trimmer & pixel-art studio.**
 
 </div>
 
 ---
+
+<a href="./poster.png"><img src="./poster.png" align="right" width="34%" alt="Cardputer ADV Soundboard overview"></a>
 
 ## ✨ Features
 
@@ -24,6 +24,8 @@
 * **2-Step Kid-Safe Playback:** Select a key first, then press **`SPACE`** or **`OK ↵`** (`ENTER`) to trigger the sound and animation — preventing accidental button-mashing chaos.
 * **Icon grid and expanded view** — Press Esc to switch. After three seconds of inactivity, the grid returns to the selected icon.
 * **Zero-Setup Web Studio (`index.html`):** Trim WAV/MP3 files, adjust speed/pitch and gain, draw 16×16 2-frame sprites (IDLE & PLAYING), undo mistakes (`↩ Undo`), save `.json` projects, and export ready-to-compile `sound_pack.h` files right in your browser.
+
+<br clear="all">
 
 ---
 

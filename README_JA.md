@@ -9,13 +9,13 @@
 
 # 🎛️ Cardputer ADV Soundboard
 
-<a href="./poster_JA.png"><img src="./poster_JA.png" width="640" alt="Cardputer ADV Soundboard 紹介ポスター"></a>
-
 **M5Stack Cardputer ADV 向けの子どもも楽しく遊べる36キー・サウンドボード＆16×16ドット絵アニメプレイヤー（ブラウザ完結の音声トリミング＆ドット絵スタジオ付き）**
 
 </div>
 
 ---
+
+<a href="./poster_JA.png"><img src="./poster_JA.png" align="right" width="34%" alt="Cardputer ADV Soundboard 紹介ポスター"></a>
 
 ## ✨ 主な特徴
 
@@ -24,6 +24,8 @@
 * **子どもが遊びやすい2段階アクション：** まずキーや矢印で音を選び、**`SPACE`** または **`OK ↵`**（`ENTER`）を押したときに発音＆アニメーションします。
 * **一覧と拡大表示**　Escで切り替えます。一覧で3秒間入力がないと選択中の絵が拡大されます。
 * **ブラウザだけで完結する Webスタジオ（`index.html`）：** WAV/MP3のトリミング、速度・ピッチ・音量調整、16×16ドット絵（IDLE / PLAYING）の編集、誤消去を防ぐ **`↩ 元に戻す（Undo）`**、`.json` プロジェクト保存、`sound_pack.h` の書き出しが可能です。
+
+<br clear="all">
 
 ---
 
