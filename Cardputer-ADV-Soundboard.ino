@@ -1,0 +1,372 @@
+#include <M5Cardputer.h>
+#include "sound_pack.h"
+#include "opening.h"
+
+// ==========================================
+// Cardputer ADV Soundboard (v7.7)
+// ==========================================
+static constexpr int SCREEN_W   = 240;
+static constexpr int SCREEN_H   = 135;
+static constexpr int GRID_SIZE  = 16;
+static constexpr int DRAW_SCALE = 4;
+
+LGFX_Sprite canvas(&M5Cardputer.Display);
+
+const uint16_t PALETTE[8] = {
+  TFT_BLACK, // 0: Transparent / Black
+  0x2104,    // 1: Dark Gray
+  TFT_WHITE, // 2: White
+  0xF800,    // 3: Red
+  0x03DF,    // 4: Blue
+  0xFFE0,    // 5: Yellow
+  0xA280,    // 6: Brown
+  0x07E0     // 7: Green
+};
+
+// Physical 4-row staggered layout:
+// Row 0: [1] [2] [3] [4] [5] [6] [7] [8] [9] [0]  (offset 0)
+// Row 1: [Q] [W] [E] [R] [T] [Y] [U] [I] [O] [P]  (offset 0)
+// Row 2:     [A] [S] [D] [F] [G] [H] [J] [K] [L]  (offset 1: A under W)
+// Row 3:         [Z] [X] [C] [V] [B] [N] [M]      (offset 2: Z under S)
+const char* KEY_ROWS[4]   = { "1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm" };
+const int   ROW_OFFSET[4] = { 0, 0, 1, 2 };
+
+bool overview = true;
+constexpr uint32_t OVERVIEW_TIMEOUT_MS = 3000;
+uint32_t lastKeyTime = 0;
+bool escHeld = false;
+
+bool updateViewKeys(uint32_t now, bool anyKey, bool escDown) {
+  if (anyKey) lastKeyTime = now;
+  if (escDown && !escHeld) overview = !overview;
+  escHeld = escDown;
+  if (overview && !anyKey && uint32_t(now - lastKeyTime) >= OVERVIEW_TIMEOUT_MS)
+    overview = false;
+  return escDown;
+}
+int currentIndex = 0;
+int volumeLevel  = 4;
+bool isPlaying   = false;
+bool langJP      = false;
+uint32_t playStartTime = 0;
+
+void drawSprite16(LGFX_Sprite &dst, const SoundItem &item, int cx, int cy, bool playing, int frame) {
+  int ox = cx - (GRID_SIZE * DRAW_SCALE) / 2;
+  int oy = cy - (GRID_SIZE * DRAW_SCALE) / 2;
+  if (playing && (frame % 2 == 1)) oy -= 3;
+
+  // Animate only while playing; show static IDLE sprite when waiting
+  bool usePlayFrame = playing ? (frame % 2 == 0) : false;
+  const uint8_t* grid = usePlayFrame ? item.spritePlay : item.spriteIdle;
+
+  for (int y = 0; y < GRID_SIZE; y++) {
+    for (int x = 0; x < GRID_SIZE; x++) {
+      uint8_t colIdx = pgm_read_byte(&grid[y * GRID_SIZE + x]);
+      if (colIdx > 0 && colIdx < 8) {
+        dst.fillRect(ox + x * DRAW_SCALE, oy + y * DRAW_SCALE, DRAW_SCALE, DRAW_SCALE, PALETTE[colIdx]);
+      }
+    }
+  }
+}
+
+void selectSound(int newIdx) {
+  if (TOTAL_SOUNDS <= 0) return;
+  if (newIdx < 0) newIdx = TOTAL_SOUNDS - 1;
+  if (newIdx >= TOTAL_SOUNDS) newIdx = 0;
+  overview = true;
+  currentIndex = newIdx;
+  isPlaying = false;
+  M5Cardputer.Speaker.stop();
+  // Quiet cursor cue: 16/127 peak (-18 dB), same pitch and duration.
+  // Static storage keeps the samples valid during asynchronous playback.
+  static constexpr uint8_t cursorWave[] = {
+    134,139,143,144,143,139,134,128,122,117,113,112,113,117,122,128
+  };
+  M5Cardputer.Speaker.tone(1200, 15, -1, true, cursorWave, sizeof(cursorWave));
+}
+
+int findSoundByKey(char k) {
+  for (int i = 0; i < TOTAL_SOUNDS; i++) {
+    if (SOUND_LIST[i].shortcutKey == k) return i;
+  }
+  return -1;
+}
+
+// Follow the physical key positions even when the pack omits empty slots.
+void moveCursor(int dx, int dy) {
+  if (!TOTAL_SOUNDS) return;
+  overview = true;
+  isPlaying = false;
+  M5Cardputer.Speaker.stop();
+  for (int r=0; r<4; ++r) {
+    const char *pos = strchr(KEY_ROWS[r], SOUND_LIST[currentIndex].shortcutKey);
+    if (!pos) continue;
+    int col = int(pos - KEY_ROWS[r]) + ROW_OFFSET[r];
+    for (int step=1; step<=(dx ? 10 : 4); ++step) {
+      int row = (r + dy*step + 4) % 4;
+      int target = (col + dx*step + 10) % 10;
+      int best = -1, distance = 11;
+      for (int k=0; KEY_ROWS[row][k]; ++k) {
+        int delta = abs(k + ROW_OFFSET[row] - target);
+        if ((dx && delta) || delta >= distance) continue;
+        int idx = findSoundByKey(KEY_ROWS[row][k]);
+        if (idx >= 0) { best = idx; distance = delta; }
+      }
+      if (best >= 0) { selectSound(best); return; }
+    }
+    return;
+  }
+}
+
+void drawOverview() {
+  canvas.setTextSize(1);
+  for (int row=0; row<4; ++row) {
+    for (int k=0; KEY_ROWS[row][k]; ++k) {
+      const char key = KEY_ROWS[row][k];
+      const int i = findSoundByKey(key);
+      const int x = 4 + 24*(k + ROW_OFFSET[row]);
+      const int y = 19 + 29*row;
+      const bool selected = i == currentIndex;
+      if (selected) {
+        canvas.fillRoundRect(x-3,y-2,22,28,3,TFT_CYAN);
+        canvas.fillRect(x-1,y-1,18,18,TFT_BLACK);
+      } else {
+        canvas.drawRoundRect(x-3,y-2,22,28,3,i<0 ? 0x18E3 : 0x39E7);
+      }
+      if (i<0) {
+        canvas.setCursor(x+5,y+4);
+        canvas.setTextColor(0x528A);
+        canvas.print("-");
+      } else {
+        const uint8_t *pixels = SOUND_LIST[i].spriteIdle;
+        for (int n=0; n<256; ++n) {
+          uint8_t color = pgm_read_byte(pixels+n);
+          if (color && color<8) canvas.drawPixel(x+n%16,y+n/16,PALETTE[color]);
+        }
+      }
+      canvas.setCursor(x+5,y+18);
+      canvas.setTextColor(selected ? TFT_BLACK : (i<0 ? 0x528A : TFT_WHITE));
+      canvas.printf("%c",toupper(key));
+    }
+  }
+}
+
+void triggerPlay() {
+  if (TOTAL_SOUNDS <= 0) return;
+  const SoundItem &item = SOUND_LIST[currentIndex];
+  overview = false;
+  isPlaying = true;
+  playStartTime = millis();
+  M5Cardputer.Speaker.stop();
+
+  if (item.wavData != nullptr && item.wavLen > 0) {
+    M5Cardputer.Speaker.playWav(item.wavData, item.wavLen);
+  } else {
+    M5Cardputer.Speaker.tone(300, 120);
+  }
+}
+
+void renderUI() {
+  if (TOTAL_SOUNDS <= 0) return;
+  const SoundItem &item = SOUND_LIST[currentIndex];
+  uint16_t interval = (item.animIntervalMs > 20) ? item.animIntervalMs : 130;
+  int frame = (millis() - playStartTime) / interval;
+
+  if (isPlaying && !M5Cardputer.Speaker.isPlaying() && (millis() - playStartTime > 300)) {
+    isPlaying = false;
+  }
+
+  // Solid black background (no flicker)
+  canvas.fillSprite(TFT_BLACK);
+
+  canvas.fillRect(0, 0, SCREEN_W, overview ? 16 : 20, 0x2104);
+  canvas.setTextColor(TFT_CYAN);
+  canvas.setTextSize(1);
+  canvas.setCursor(6, 6);
+  canvas.printf("[%c]", toupper(item.shortcutKey));
+
+  canvas.setTextColor(TFT_WHITE);
+  canvas.setCursor(30, 6);
+  canvas.print(langJP ? item.labelJP : item.labelEN);
+
+  canvas.setCursor(176, 6);
+  canvas.print("VOL:");
+  for (int v = 1; v <= 5; v++) {
+    canvas.fillRect(198 + (v * 6), 5, 4, 10, (v <= volumeLevel) ? TFT_GREEN : 0x4208);
+  }
+
+  if (overview) {
+    drawOverview();
+    canvas.pushSprite(0, 0);
+    return;
+  }
+
+  canvas.setTextColor(0x7BEF);
+  canvas.setTextSize(2);
+  canvas.setCursor(10, 60);
+  canvas.print("<");
+  canvas.setCursor(SCREEN_W - 22, 60);
+  canvas.print(">");
+
+  canvas.setTextSize(1);
+  canvas.setCursor(8, 28);
+  canvas.setTextColor(0x7BEF);
+  canvas.printf("Fn+-:%s  ESC:%s", langJP ? "JP" : "EN", langJP ? "ICHIRAN" : "GRID");
+
+  canvas.setCursor(188, 28);
+  canvas.printf("%d/%d", currentIndex + 1, TOTAL_SOUNDS);
+
+  drawSprite16(canvas, item, SCREEN_W / 2, 68, isPlaying, frame);
+
+  canvas.fillRect(0, SCREEN_H - 20, SCREEN_W, 20, isPlaying ? 0x8000 : 0x18E3);
+  canvas.setTextSize(1);
+  canvas.setTextColor(TFT_WHITE);
+  canvas.setCursor(8, SCREEN_H - 14);
+  if (isPlaying) {
+    canvas.print(langJP ? "    >>> OTO GA NARU YO! <<<" : "    >>> PLAYING SOUND! <<<");
+  } else {
+    canvas.print(langJP ? "[ARROWS/KEY]ERABU [SPACE/OK]NARASU" : "[ARROWS/KEY]SELECT [SPACE/OK]PLAY!");
+  }
+
+  canvas.pushSprite(0, 0);
+}
+
+// Ignore keys held through power-on. Consume the entire first key press.
+enum class BootStage { WaitIdle, Title, WaitRelease, Ready };
+BootStage bootStage = BootStage::WaitIdle;
+
+static constexpr char FW_VERSION[] = "7.7";
+static constexpr int ART_HEIGHT = 124;
+void showOpening() {
+  static_assert(sizeof(openingPixels)/sizeof(openingPixels[0]) == SCREEN_W*ART_HEIGHT, "Opening size");
+  for (int y=0; y<ART_HEIGHT; ++y)
+    for (int x=0; x<SCREEN_W; ++x)
+      canvas.drawPixel(x, y, uint16_t(pgm_read_word(openingPixels + y*SCREEN_W + x)));
+  // The original baked-in footer is excluded from opening.h.
+  canvas.fillRect(0, ART_HEIGHT, SCREEN_W, SCREEN_H-ART_HEIGHT, 0x0863);
+  canvas.setTextSize(1);
+  canvas.setTextColor(0xFEE8);
+  canvas.setCursor(4, 126);
+  canvas.printf("%d SOUNDS", TOTAL_SOUNDS);
+  canvas.setTextColor(0x7FFF);
+  canvas.setCursor(SCREEN_W - 4 - 6 * sizeof(FW_VERSION), 126);
+  canvas.printf("v%s", FW_VERSION);
+  canvas.pushSprite(0, 0);
+}
+
+bool handleOpening(bool pressed, uint32_t now) {
+  switch (bootStage) {
+    case BootStage::WaitIdle:
+      if (!pressed) bootStage = BootStage::Title;
+      break;
+    case BootStage::Title:
+      if (pressed) {
+        currentIndex = 0;
+        overview = true;
+        lastKeyTime = now;
+        bootStage = BootStage::WaitRelease;
+        renderUI();
+      }
+      break;
+    case BootStage::WaitRelease:
+      if (!pressed) {
+        lastKeyTime = now;
+        bootStage = BootStage::Ready;
+      }
+      break;
+    case BootStage::Ready: return false;
+  }
+  return true;
+}
+
+void setup() {
+  auto cfg = M5.config();
+  M5Cardputer.begin(cfg, true);
+
+  M5Cardputer.Display.setRotation(0);
+  M5Cardputer.Display.setBrightness(128);
+  canvas.createSprite(SCREEN_W, SCREEN_H);
+
+  auto spk_cfg = M5Cardputer.Speaker.config();
+  M5Cardputer.Speaker.config(spk_cfg);
+  M5Cardputer.Speaker.begin();
+  M5Cardputer.Speaker.setVolume(volumeLevel * 45);
+
+  showOpening();
+}
+
+void loop() {
+  M5Cardputer.update();
+
+  const bool changed = M5Cardputer.Keyboard.isChange();
+  const bool pressed = M5Cardputer.Keyboard.isPressed() != 0;
+  if (handleOpening(pressed, millis())) { delay(10); return; }
+  const auto &status = M5Cardputer.Keyboard.keysState();
+  // The ADV top-left key is mapped to grave/tilde by M5Cardputer.
+  bool esc = false;
+  for (auto c : status.word) if (c == 27 || c == 96 || c == '~') esc = true;
+  for (auto hid : status.hid_keys) if (hid == 0x29 || hid == 0x35) esc = true;
+  const uint32_t now = millis();
+  if (changed) lastKeyTime = now;
+  const bool escActive = updateViewKeys(now, pressed, pressed && esc);
+  if (changed && pressed && !escActive) {
+
+    bool spacePressed = false;
+    for (auto c : status.word) {
+      if (c == ' ') spacePressed = true;
+    }
+
+    if (status.enter || spacePressed) {
+      triggerPlay();
+    } else {
+      bool handled = false;
+
+      for (auto hid : status.hid_keys) {
+        if (hid == 0x50) { moveCursor(-1, 0); handled = true; }
+        if (hid == 0x4F) { moveCursor(1, 0); handled = true; }
+        if (hid == 0x52) { moveCursor(0, -1); handled = true; }
+        if (hid == 0x51) { moveCursor(0, 1);  handled = true; }
+      }
+
+      if (!handled) {
+        for (auto c : status.word) {
+          char lowerC = tolower(c);
+          if (status.fn && c == '-') {
+            langJP = !langJP;
+            M5Cardputer.Speaker.tone(1500, 15);
+            handled = true;
+          } else if (c == ',') {
+            moveCursor(-1, 0);
+            handled = true;
+          } else if (c == '/') {
+            moveCursor(1, 0);
+            handled = true;
+          } else if (c == ';') {
+            moveCursor(0, -1);
+            handled = true;
+          } else if (c == '.') {
+            moveCursor(0, 1);
+            handled = true;
+          } else if (c == '+' || c == '=') {
+            volumeLevel = min(5, volumeLevel + 1);
+            M5Cardputer.Speaker.setVolume(volumeLevel * 45);
+            handled = true;
+          } else if (c == '-' || c == '_') {
+            volumeLevel = max(1, volumeLevel - 1);
+            M5Cardputer.Speaker.setVolume(volumeLevel * 45);
+            handled = true;
+          } else if (isalnum(lowerC)) {
+            int targetIdx = findSoundByKey(lowerC);
+            if (targetIdx >= 0) {
+              selectSound(targetIdx);
+              handled = true;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  renderUI();
+  delay(20);
+}
