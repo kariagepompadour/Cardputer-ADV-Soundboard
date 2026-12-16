@@ -3,7 +3,7 @@
 [![English](https://img.shields.io/badge/Language-English-00d2ff?style=for-the-badge)](README.md)
 [![日本語](https://img.shields.io/badge/言語-日本語-ff6b2b?style=for-the-badge)](README_JA.md)
 [![Web Studio](https://img.shields.io/badge/Launch-Web_Soundboard_Studio-16e056?style=for-the-badge)](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/)
-[![Download firmware](https://img.shields.io/badge/Download-Firmware_v7.7-007ACC?style=for-the-badge)](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases/tag/v7.7)
+[![Download firmware](https://img.shields.io/badge/Download-Firmware_v7.8-007ACC?style=for-the-badge)](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases/tag/v7.8)
 [![Install via M5Burner](https://img.shields.io/badge/M5Burner-Install-ff6b2b?style=for-the-badge)](#m5burner)
 
 
@@ -21,7 +21,7 @@
 
 * **36-Key Staggered Hardware Layout (`1–0`, `A–Z`):** Matches the exact 4-row staggered keyboard geometry of the M5Cardputer ADV (`A` sits directly under `W`, `Z` sits directly under `S`) with intuitive 2D arrow navigation and 16×16 IDLE pixel-art thumbnails in the Web Studio.
 * **36 Built-in Sounds & 2-Frame Animations:** Includes emergency vehicles, trains, animals, musical instruments, buzzers, and 8-bit retro SFX ready out of the box. Sprites stay calm in their `IDLE` pose while browsing and animate cleanly while sound plays.
-* **2-Step Kid-Safe Playback:** Select a key first, then press **`SPACE`** or **`OK ↵`** (`ENTER`) to trigger the sound and animation — preventing accidental button-mashing chaos.
+* **Press again to play.** Press T to select it, then tap T again to play the sound and animation. Holding the key does not repeat playback.
 * **Icon grid and expanded view** — Press Esc to switch. After three seconds of inactivity, the grid returns to the selected icon.
 * **Zero-Setup Web Studio (`index.html`):** Trim WAV/MP3 files, adjust speed/pitch and gain, draw 16×16 2-frame sprites (IDLE & PLAYING), undo mistakes (`↩ Undo`), save `.json` projects, and export ready-to-compile `sound_pack.h` files right in your browser.
 
@@ -29,7 +29,7 @@
 
 ---
 
-## 🚀 Getting started with v7.7
+## 🚀 Getting started with v7.8
 
 **For the first Arduino IDE build, put all three files directly inside the `Cardputer-ADV-Soundboard/` folder.** To update sounds or sprites later, replace only `sound_pack.h`, then rebuild and upload.
 
@@ -43,9 +43,9 @@ After upload, everything runs from internal flash. No SD card or computer connec
 
 ### Download from GitHub Releases
 
-Save both files from **Assets** on the [v7.7 release page](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases/tag/v7.7) in the same folder.
+Save both files from **Assets** on the [v7.8 release page](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases/tag/v7.8) in the same folder.
 
-- `Cardputer-ADV-Soundboard-v7.7.merged.bin` — 4 MiB merged image for Cardputer ADV with the startup screen and 36 sounds
+- `Cardputer-ADV-Soundboard-v7.8.merged.bin` — 4 MiB merged image for Cardputer ADV with the startup screen and 36 sounds
 - `SHA256SUMS.txt` — SHA-256 checksum for the image
 
 On macOS, run `shasum -a 256 -c SHA256SUMS.txt` in that folder and check for `OK`. Flash this merged image at `0x0`. Back up any existing launcher, firmware and settings first. Flashing the full image overwrites them.
@@ -65,7 +65,7 @@ To use the default 36 sounds, prepare the three files above and skip to step 4.
 
 1. **Edit in the Web Studio:**
    Open the [Web Soundboard Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) (or open `index.html` locally in Chrome/Edge/Safari).
-   * Click any key in the 4-row grid to select and preview it.
+   * Click a key to select it. Click the selected key to play it.
    * Drop a `.wav` or `.mp3` file, trim the start/end, adjust pitch/gain, and click **`⚡ Save Audio to Current Slot`**.
    * Draw your 16×16 **IDLE** and **PLAYING** frames (or pick from the 36 built-in presets).
 2. **Export `sound_pack.h`:**
@@ -86,11 +86,11 @@ To use the default 36 sounds, prepare the three files above and skip to step 4.
 
 ## 🎮 Hardware Controls (Cardputer ADV)
 
-At **PRESS ANY KEY TO START**, press and release any keyboard key. The first press opens the icon grid silently. Move with the cursor keys and press Enter or Space to play. After three seconds without input, the selected icon expands silently. Esc toggles between the grid and the expanded view.
+At **PRESS ANY KEY TO START**, press and release any keyboard key. The first press opens the icon grid silently. Move with the cursor keys and press the selected letter or number, Enter, or Space to play. After three seconds without input, the selected icon expands silently. Esc toggles between the grid and the expanded view.
 
 | Key / Shortcut | Action |
 | :--- | :--- |
-| **`1`–`0`**, **`A`–`Z`** | Select sound slot directly |
+| **`1`–`0`**, **`A`–`Z`** | Select a different slot or restart playback if already selected |
 | **`◀` / `▶`** (or `,` / `/`) | Previous / Next sound slot |
 | **`▲` / `▼`** (or `;` / `.`) | Move Up / Down across the 4 physical keyboard rows |
 | **`SPACE`** or **`OK ↵`** (`ENTER`) | Play selected sound & trigger 2-frame animation |

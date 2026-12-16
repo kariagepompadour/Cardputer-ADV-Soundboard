@@ -3,7 +3,7 @@
 #include "opening.h"
 
 // ==========================================
-// Cardputer ADV Soundboard (v7.7)
+// Cardputer ADV Soundboard (v7.8)
 // ==========================================
 static constexpr int SCREEN_W   = 240;
 static constexpr int SCREEN_H   = 135;
@@ -225,7 +225,7 @@ void renderUI() {
   if (isPlaying) {
     canvas.print(langJP ? "    >>> OTO GA NARU YO! <<<" : "    >>> PLAYING SOUND! <<<");
   } else {
-    canvas.print(langJP ? "[ARROWS/KEY]ERABU [SPACE/OK]NARASU" : "[ARROWS/KEY]SELECT [SPACE/OK]PLAY!");
+    canvas.print(langJP ? "NARASU: ONAJI KEY / SPACE / OK" : "PLAY: SAME KEY / SPACE / OK");
   }
 
   canvas.pushSprite(0, 0);
@@ -235,7 +235,7 @@ void renderUI() {
 enum class BootStage { WaitIdle, Title, WaitRelease, Ready };
 BootStage bootStage = BootStage::WaitIdle;
 
-static constexpr char FW_VERSION[] = "7.7";
+static constexpr char FW_VERSION[] = "7.8";
 static constexpr int ART_HEIGHT = 124;
 void showOpening() {
   static_assert(sizeof(openingPixels)/sizeof(openingPixels[0]) == SCREEN_W*ART_HEIGHT, "Opening size");
@@ -309,15 +309,28 @@ void loop() {
   const uint32_t now = millis();
   if (changed) lastKeyTime = now;
   const bool escActive = updateViewKeys(now, pressed, pressed && esc);
-  if (changed && pressed && !escActive) {
-
-    bool spacePressed = false;
+  // Track individual edges even when a second key changes the keyboard state.
+  static uint64_t heldSlots = 0;
+  static bool heldPlay = false;
+  uint64_t slots = 0;
+  bool play = pressed && status.enter;
+  if (pressed) {
     for (auto c : status.word) {
-      if (c == ' ') spacePressed = true;
+      if (c == ' ') play = true;
+      if (!isalnum((unsigned char)c)) continue;
+      const int idx = findSoundByKey(tolower((unsigned char)c));
+      if (idx >= 0 && idx < 64) slots |= 1ULL << idx;
     }
+  }
+  const uint64_t newSlots = slots & ~heldSlots;
+  const bool newPlay = play && !heldPlay;
+  heldSlots = slots;
+  heldPlay = play;
+  if (newSlots || newPlay) lastKeyTime = now;
+  if ((changed || newSlots || newPlay) && pressed && !escActive) {
 
-    if (status.enter || spacePressed) {
-      triggerPlay();
+    if (play) {
+      if (newPlay) triggerPlay();
     } else {
       bool handled = false;
 
@@ -357,8 +370,9 @@ void loop() {
             handled = true;
           } else if (isalnum(lowerC)) {
             int targetIdx = findSoundByKey(lowerC);
-            if (targetIdx >= 0) {
-              selectSound(targetIdx);
+            if (targetIdx >= 0 && targetIdx < 64 && (newSlots & (1ULL << targetIdx))) {
+              if (targetIdx == currentIndex) triggerPlay();
+              else selectSound(targetIdx);
               handled = true;
             }
           }

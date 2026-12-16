@@ -404,7 +404,7 @@
         <button class="key play" id="btnPlay">[ SPACE / OK ↵ ] PLAY!</button>
       </div>
 
-      <div class="hint" data-i18n="slotHint">Click any key to select &amp; preview! Arrow keys move across the 4 rows.</div>
+      <div class="hint" data-i18n="slotHint">Click to select. Click the selected key to play! Arrow keys move across the 4 rows.</div>
     </section>
 
     <section class="card">
@@ -581,7 +581,7 @@
       </div>
 
       <div class="hint" data-i18n="simHint">
-        <b>2-Step Action:</b> Move with <b>◀ ▲ ▼ ▶</b> or <b>1–0 / A–Z</b>, then <b>SPACE / OK ↵</b> to play! (<b>Fn+-</b>: Lang)
+        <b>2-Step Action:</b> Move with <b>◀ ▲ ▼ ▶</b> or <b>1–0 / A–Z</b>, then press <b>the selected key, SPACE or OK ↵</b> to play! (<b>Fn+-</b>: Lang)
       </div>
     </section>
   </div>
@@ -607,9 +607,9 @@ const I18N = {
     btnLoadProject: "📂 Open (.json)",
     btnExportPack: "⬇ Export sound_pack.h",
     simHeader: "Cardputer ADV Simulator",
-    simHint: "<b>2-Step Action:</b> Move with <b>◀ ▲ ▼ ▶</b> or <b>1–0 / A–Z</b>, then <b>SPACE / OK ↵</b> to play! (<b>Fn+-</b>: Lang)",
+    simHint: "<b>2-Step Action:</b> Move with <b>◀ ▲ ▼ ▶</b> or <b>1–0 / A–Z</b>, then press <b>the selected key, SPACE or OK ↵</b> to play! (<b>Fn+-</b>: Lang)",
     slotHeader: "1. Select Key Slot (36 Keys: 1-0, A-Z)",
-    slotHint: "Click any key to select &amp; preview! Arrow keys move across the 4 rows.",
+    slotHint: "Click to select. Click the selected key to play! Arrow keys move across the 4 rows.",
     lblNameEN: "Display Name (English)",
     lblNameJP: "Display Name (Japanese Romaji)",
     resetFactory:"Reset 36", restoreAudio:"Restore audio",
@@ -638,9 +638,9 @@ const I18N = {
     btnLoadProject: "📂 読込 (.json)",
     btnExportPack: "⬇ sound_pack.h 書き出し",
     simHeader: "Cardputer ADV 実機シミュレーター",
-    simHint: "<b>2段階操作:</b> <b>◀ ▲ ▼ ▶</b>や<b>1–0 / A–Z</b>で選び、<b>SPACE / OK ↵</b>で発音！（<b>Fn+-</b>: 言語）",
+    simHint: "<b>2段階操作:</b> <b>◀ ▲ ▼ ▶</b>や<b>1–0 / A–Z</b>で選び、<b>選択中のキー / SPACE / OK ↵</b>で発音！（<b>Fn+-</b>: 言語）",
     slotHeader: "1. キースロット選択 (全36キー: 1-0, A-Z)",
-    slotHint: "キーを押すとその枠を選んで試聴できます！矢印キーで実機配列の通りに移動します。",
+    slotHint: "キーを押して選択し、選択中のキーを押すと試聴できます。矢印キーで実機配列の通りに移動します。",
     lblNameEN: "画面表示名 (英語)",
     lblNameJP: "画面表示名 (日本語ローマ字)",
     resetFactory:"初期状態に戻す", restoreAudio:"音を復元",
@@ -944,6 +944,12 @@ function drawMiniThumb16(canvasEl, idleGrid) {
   }
 }
 
+function pressSoundKey(idx) {
+  if (busy || idx < 0) return;
+  if (idx === currentIndex) triggerPlay();
+  else selectSound(idx, false);
+}
+
 function renderSlotPills() {
   const container = document.getElementById('slotList');
   container.innerHTML = '';
@@ -968,7 +974,7 @@ function renderSlotPills() {
         + (hasAudio ? ' ready' : '')
         + (idx === currentIndex ? ' selected' : '');
       pill.title = `[${k.toUpperCase()}] ${item.labelEN}`;
-      pill.onclick = () => selectSound(idx, true);
+      pill.onclick = () => pressSoundKey(idx);
 
       const thumb = document.createElement('canvas');
       thumb.className = 'thumb-16';
@@ -1299,7 +1305,7 @@ function updatePlayheadAndRender() {
   ctx.fillRect(0, 115, 240, 20);
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 10px monospace";
-  ctx.fillText(loopArt ? "         LOOP / MUTE" : isPlaying ? "   >>> PLAYING SOUND! <<<" : "[ARROWS/KEY]SELECT [SPACE/OK]PLAY!", 10, 128);
+  ctx.fillText(loopArt ? "         LOOP / MUTE" : isPlaying ? "   >>> PLAYING SOUND! <<<" : "PLAY: SAME KEY / SPACE / OK", 10, 128);
 
   requestAnimationFrame(updatePlayheadAndRender);
 }
@@ -1682,9 +1688,10 @@ window.addEventListener('keydown', (e) => {
     }
   }
   if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') return;
+  if (e.ctrlKey || e.metaKey || e.isComposing || e.defaultPrevented) return;
   const isFn = e.altKey || (typeof e.getModifierState === 'function' && e.getModifierState('Fn'));
 
-  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); triggerPlay(); }
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) triggerPlay(); }
   else if (e.code === 'ArrowLeft')  { e.preventDefault(); selectSound(currentIndex - 1, false); }
   else if (e.code === 'ArrowRight') { e.preventDefault(); selectSound(currentIndex + 1, false); }
   else if (e.code === 'ArrowUp')    { e.preventDefault(); moveVertical(-1); }
@@ -1694,9 +1701,9 @@ window.addEventListener('keydown', (e) => {
     document.getElementById('langToggle').click();
   } else {
     const k = e.key.toLowerCase();
-    if (/^[0-9a-z]$/.test(k)) {
+    if (!isFn && /^[0-9a-z]$/.test(k)) {
       const idx = SOUND_LIST.findIndex(x => x.key === k);
-      if (idx >= 0) selectSound(idx, false);
+      if (!e.repeat) pressSoundKey(idx);
     }
   }
 });

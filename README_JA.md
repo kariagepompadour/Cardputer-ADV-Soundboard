@@ -3,7 +3,7 @@
 [![English](https://img.shields.io/badge/Language-English-00d2ff?style=for-the-badge)](README.md)
 [![日本語](https://img.shields.io/badge/言語-日本語-ff6b2b?style=for-the-badge)](README_JA.md)
 [![Web Studio](https://img.shields.io/badge/起動-Web_Soundboard_Studio-16e056?style=for-the-badge)](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/)
-[![ファームウェアをダウンロード](https://img.shields.io/badge/Download-Firmware_v7.7-007ACC?style=for-the-badge)](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases/tag/v7.7)
+[![ファームウェアをダウンロード](https://img.shields.io/badge/Download-Firmware_v7.8-007ACC?style=for-the-badge)](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases/tag/v7.8)
 [![M5Burnerでの導入手順](https://img.shields.io/badge/M5Burner-Install-ff6b2b?style=for-the-badge)](#m5burner)
 
 
@@ -21,7 +21,7 @@
 
 * **実機準拠の階段状4段キー配列（全36キー：`1–0`, `A–Z`）：** Cardputer ADV の物理キーボード配列（3行目の `A` が `W` の真下、4行目の `Z` が `S` の真下）に完全対応。Webスタジオ側の各キーボタン内にも16×16の待機（IDLE）ドット絵サムネイルを表示します。
 * **36種類の定番サウンド＆2コマアニメを初期搭載：** パトカー・消防車・踏切などの乗り物、犬・猫・ゾウなどの動物、太鼓・ピンポン音、8bitレトロゲーム効果音などを標準収録しています。待機中は `IDLE` で静止し、音が鳴っている間だけ2コマアニメが動きます。
-* **子どもが遊びやすい2段階アクション：** まずキーや矢印で音を選び、**`SPACE`** または **`OK ↵`**（`ENTER`）を押したときに発音＆アニメーションします。
+* **キーを押し直して再生：** 例えばTを押して選び、もう一度Tを押すと音とアニメーションが始まります。長押しでは繰り返しません。
 * **一覧と拡大表示**　Escで切り替えます。一覧で3秒間入力がないと選択中の絵が拡大されます。
 * **ブラウザだけで完結する Webスタジオ（`index.html`）：** WAV/MP3のトリミング、速度・ピッチ・音量調整、16×16ドット絵（IDLE / PLAYING）の編集、誤消去を防ぐ **`↩ 元に戻す（Undo）`**、`.json` プロジェクト保存、`sound_pack.h` の書き出しが可能です。
 
@@ -29,7 +29,7 @@
 
 ---
 
-## 🚀 はじめ方（v7.7）
+## 🚀 はじめ方（v7.8）
 
 **Arduino IDEで初めて書き込むときは、次の3ファイルをすべて `Cardputer-ADV-Soundboard/` フォルダの直下に置きます。** 音声やドット絵を変更するときは、`sound_pack.h` だけを差し替えて、再度ビルドして書き込みます。
 
@@ -43,9 +43,9 @@
 
 ### GitHub Releases から入手する
 
-[v7.7 の配布ページ](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases/tag/v7.7) の **Assets** から、以下の2ファイルを同じフォルダに保存します。
+[v7.8 の配布ページ](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases/tag/v7.8) の **Assets** から、以下の2ファイルを同じフォルダに保存します。
 
-- `Cardputer-ADV-Soundboard-v7.7.merged.bin` — 起動画面と36音を含む Cardputer ADV 用の結合済みファームウェア（4 MiB）
+- `Cardputer-ADV-Soundboard-v7.8.merged.bin` — 起動画面と36音を含む Cardputer ADV 用の結合済みファームウェア（4 MiB）
 - `SHA256SUMS.txt` — ダウンロードしたファイルの照合用
 
 macOSでは保存先のフォルダで `shasum -a 256 -c SHA256SUMS.txt` を実行し、結果が `OK` であることを確認します。結合済みファイルは先頭アドレス `0x0` から書き込みます。既存のランチャー、ファームウェア、設定が上書きされるため、必要なデータを先にバックアップしてください。
@@ -65,7 +65,7 @@ M5Burnerで配布済みのファームウェアを使う場合、上の3ファ�
 
 1. **Webスタジオで編集する：**
    [Web Soundboard Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) を開きます（またはローカルの `index.html` を Chrome / Safari / Edge で開きます）。
-   * 4段キー配列のボタンをクリックしてスロットを選択＆試聴します。
+   * 4段キー配列のボタンをクリックして選択し、もう一度クリックして試聴します。
    * `.wav` または `.mp3` ファイルをドロップして開始・終了位置や音量を調整し、**`⚡ 音声をこのスロットに保存`** を押します。
    * 16×16ドット絵エディタで **IDLE（待機中）** と **PLAYING（発音中）** の2コマを描画します（36種類のプリセットから選ぶこともできます）。
 2. **`sound_pack.h` を書き出す：**
@@ -86,11 +86,11 @@ M5Burnerで配布済みのファームウェアを使う場合、上の3ファ�
 
 ## 🎮 実機（Cardputer ADV）での操作方法
 
-起動画面に **PRESS ANY KEY TO START** と表示されたら、キーボードのどれか1つを押して離します。最初のキー入力では音は鳴らず、アイコン一覧が開きます。カーソルで選び、EnterかSpaceで再生します。一覧で3秒間入力がないと、選択中の絵だけが無音で拡大されます。Escでいつでも一覧と拡大表示を切り替えられます。
+起動画面に **PRESS ANY KEY TO START** と表示されたら、キーボードのどれか1つを押して離します。最初のキー入力では音は鳴らず、アイコン一覧が開きます。カーソルで選んだ場合も、選択中の英数字キー、Enter、Spaceのいずれかで再生します。一覧で3秒間入力がないと、選択中の絵だけが無音で拡大されます。Escでいつでも一覧と拡大表示を切り替えられます。
 
 | キー / ショートカット | 動作 |
 | :--- | :--- |
-| **`1`–`0`**, **`A`–`Z`** | 対応するサウンドスロットを直接選択 |
+| **`1`–`0`**, **`A`–`Z`** | 別のキーで選択。選択中のキーは押すたびに先頭から再生 |
 | **`◀` / `▶`**（または `,` / `/`） | 前 / 次のサウンドへ移動 |
 | **`▲` / `▼`**（または `;` / `.`） | 実機の4段配列に沿って上下に移動 |
 | **`SPACE`** または **`OK ↵`**（`ENTER`） | 選択中の音を再生＆2コマアニメーション開始 |
