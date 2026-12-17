@@ -2,7 +2,7 @@
 
 [English](README.md) · [日本語](README_JA.md)　 |　 [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) · [GitHub Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases)
 
-**Web Studio v7.9h-M · Firmware v7.9h-M · USB edition · Development preview**
+**Web Studio v7.9h-M · Firmware v7.9i.4 · USB edition · Development preview**
 
 <a href="./poster.png"><img src="./poster.png" align="right" width="34%" alt="Cardputer ADV Soundboard overview"></a>
 
@@ -24,7 +24,7 @@ No SD card or Wi-Fi required. Leave the time unset and the soundboard stays on s
 
 ### Sync from your computer
 
-1. Start v7.9h-M on your Cardputer ADV. Connect a USB data cable and close any serial monitor.
+1. Start v7.9i.4 on your Cardputer ADV. Connect a USB data cable and close any serial monitor.
 2. Open [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) in desktop Chrome. Check the date, time and time zone in the **PC time → Cardputer** panel directly below the simulator.
 3. Click **Sync Clock via USB** and select the device port. When you see **Synced**, press **Tab** on the Cardputer to check the time.
 
@@ -65,9 +65,9 @@ Tab and Esc play the same soft cue as the cursor when they change screens. Autom
 
 ### Use a prebuilt image
 
-- When **v7.9h-M USB** is available in [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases), download `Soundboard-v7.9h-M-USB.merged.bin` and `SHA256SUMS.txt` to the same folder. On macOS run `shasum -a 256 -c SHA256SUMS.txt` there and check for `OK`.
+- When **v7.9i.4 USB** is available in [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases), download `Soundboard-v7.9i.4-USB.merged.bin` and `SHA256SUMS.txt` to the same folder. On macOS run `shasum -a 256 -c SHA256SUMS.txt` there and check for `OK`.
 - In M5Burner, search for `Cardputer ADV Soundboard Studio`. Check the device and version before selecting **Burn**. The clock is absent from v7.8.
-- To keep M5Launcher, prefer a new slot through its WebUI. Allow about 2.82 MiB for the app plus alignment space. Stop if prompted to move or delete other apps or if space is insufficient. Installation through Launcher is unverified for v7.9h-M.
+- To keep M5Launcher, prefer a new slot through its WebUI. Allow about 2.82 MiB for the app plus alignment space. Stop if prompted to move or delete other apps or if space is insufficient. Installation through Launcher is unverified for v7.9i.4.
 
 ### Build in Arduino IDE
 
@@ -82,7 +82,7 @@ Keep these four files directly inside `Cardputer-ADV-Soundboard/`. Install the M
 | `opening.h` | Startup artwork |
 | `sound_pack.h` | 36 sounds, sprites and animation timing |
 
-| Arduino IDE | v7.9h-M USB |
+| Arduino IDE | v7.9i.4 USB |
 |---|---|
 | Board | `M5Cardputer` |
 | Flash Size | `4MB (32Mb)` |

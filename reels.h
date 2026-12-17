@@ -295,7 +295,78 @@ void sparkle(int x,int y,int radius,uint16_t color){
   canvas.fillRect(x,y-radius,1,2*radius+1,color);
   if(radius>=3)canvas.fillRect(x-1,y-1,3,3,TFT_WHITE);
 }
-void draw(int64_t ms){
+// Hidden sequence. Match key-down edges only, retaining overlapping prefixes.
+struct Code {
+  uint32_t last=0;
+  int pos=0;
+  bool feed(char key,uint32_t now){
+    static constexpr char keys[]=";;..,/,/ba";
+    if(uint32_t(now-last)>8000)pos=0;
+    last=now;
+    if(keys[pos]==key)++pos;
+    else pos=key==';'?(pos==2?2:1):0;
+    if(keys[pos])return false;
+    pos=0;return true;
+  }
+  uint64_t previous=0;
+  template<class Keyboard> bool scan(Keyboard &kb,uint32_t now,bool &consume){
+    consume=false;
+    if(uint32_t(now-last)>8000)pos=0;
+    uint64_t mask=0;
+    char edge=0;
+    for(const auto &pt:kb.keyList()){
+      const unsigned id=pt.y*14+pt.x;
+      if(id>=56)continue;
+      const uint64_t bit=1ULL<<id;
+      mask|=bit;
+      if(previous&bit)continue;
+      const uint8_t c=kb.getKeyValue(pt).value_first;
+      if(c>=32 && c<=126)edge=edge?'!':char(c);
+    }
+    previous=mask;
+    if(!edge)return false;
+    const bool done=feed(edge,now);
+    consume=done||pos==9;
+    return done;
+  }
+} code;
+bool fever=false,sounded=false;
+int winner=0;
+uint32_t began=0;
+constexpr int leftStop=800, middleStop=1600, hitTime=middleStop+5000, finishTime=hitTime+4000;
+// Derive every stop from one clock so frame skips never delay the payout.
+int lastCue=0;
+bool countCue(uint32_t elapsed){
+  if(elapsed<hitTime-3000 || elapsed>=hitTime)return false;
+  const int left=(hitTime-elapsed+999)/1000;
+  if(lastCue==left)return false;
+  lastCue=left;
+  return true;
+}
+void bonusFrame(int elapsed,int r,int &idx,int &prev,int &delta){
+  const int stop=r==0?leftStop:middleStop;
+  int behind=r==2?5:0;
+  delta=54;
+  if(elapsed<stop){
+    const int period=80+10*r;
+    const int left=stop-elapsed;
+    behind+=(left-1)/period;
+    delta=54-((left-1)%period+1)*54/period;
+  }else if(r==2){
+    const int t=elapsed-middleStop;
+    behind=t>=5000?0:5-t/1000;
+    if(behind && t%1000>=780){
+      --behind;
+      const int rest=1000-t%1000;
+      delta=54-(rest*rest*54+48399)/48400;
+    }
+  }
+  idx=(winner+TOTAL_SOUNDS-(behind%TOTAL_SOUNDS))%TOTAL_SOUNDS;
+  prev=(idx+TOTAL_SOUNDS-1)%TOTAL_SOUNDS;
+}
+void draw(int64_t ms,int elapsed=-1){
+  const bool demo=elapsed>=0;
+  const bool spinning=demo && elapsed<hitTime;
   const time_t sec=ms/1000;
   struct tm t;gmtime_r(&sec,&t);
   const int num[]={t.tm_hour,t.tm_min,t.tm_sec};
@@ -303,10 +374,10 @@ void draw(int64_t ms){
   const int step=phase>=220?54:54-((220-phase)*(220-phase)*54+48399)/48400;
   const int64_t start=matchStart(sec);
   const bool hourly=start>=0 && start%3600==0;
-  const bool jackpot=hourly && t.tm_hour==12;
-  const int age=start<0?-1:int(ms-start*1000)-220;
+  const bool jackpot=demo?!spinning:(hourly && t.tm_hour==12);
+  const int age=demo?elapsed-hitTime:start<0?-1:int(ms-start*1000)-220;
   const bool win=age>=0;
-  const bool showPlay=win && playFrame(rawSlot(start,0),age);
+  const bool showPlay=win && playFrame(demo?winner:rawSlot(start,0),age);
   const uint16_t accent=jackpot?0xFFE7:gold;
   canvas.fillSprite(win?(jackpot?0xA045:0x4811):bg);
   if(win){
@@ -318,10 +389,11 @@ void draw(int64_t ms){
       for(int k=0;k<3;k++)sparkle(120+side*(59+18*k),8,2+(age/115+k)%4,k==1?ice:accent);
     }
   }else{
+    if(spinning){label(104,5,gold,"SPIN!");}else{
     label(7,5,ice,"");canvas.printf("%04d.%02d.%02d %s",1900+t.tm_year,1+t.tm_mon,t.tm_mday,
       (const char*[]){"SUN","MON","TUE","WED","THU","FRI","SAT"}[t.tm_wday]);
     label(151,5,gold,online?"SYNC...":manual?"MANUAL":fromUsb?"USB":"NTP");
-    label(216,5,TFT_WHITE,"TAB");
+    label(216,5,TFT_WHITE,"TAB");}
   }
   for(int r=0;r<3;r++){
     int cx=42+78*r;
@@ -342,13 +414,16 @@ void draw(int64_t ms){
     }
     int idx=reelAt(sec,r),prev=reelAt(sec-1,r);
     int delta=idx==prev?54:step;
+    if(demo)bonusFrame(elapsed,r,idx,prev,delta);
     int jump=showPlay?2:0;
     if(delta<54)tile(cx-24,28+delta,prev,false);
     tile(cx-24,28+delta-54-jump,idx,showPlay);
     for(int k=0;k<4;k++)for(int sign:{-1,1})canvas.fillRect(cx+sign*(33-k),49+k,1,7-2*k,gold);
+    if(demo&&!base)continue;
     digit(cx-19,num[r]/10,col);digit(cx+2,num[r]%10,col);
     if(r<2)for(int y:{97,109})canvas.fillRect(cx+37,y,4,4,phase<500?gold:0x6245);
   }
+  if(demo&&!base)label(89,103,gold,"BONUS");
   if(win){
     for(int k=0;k<28;k++)canvas.fillRect(9+8*k,125,5,5,((k+age/80)%5==0)?TFT_WHITE:accent);
     return;

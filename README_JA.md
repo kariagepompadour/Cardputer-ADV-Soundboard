@@ -2,7 +2,7 @@
 
 [English](README.md) · [日本語](README_JA.md)　 |　 [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) · [GitHub Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases)
 
-**Web Studio v7.9h-M · 実機 v7.9h-M · USB 版 · 開発プレビュー**
+**Web Studio v7.9h-M · 実機 v7.9i.4 · USB 版 · 開発プレビュー**
 
 <a href="./poster_JA.png"><img src="./poster_JA.png" align="right" width="34%" alt="Cardputer ADV Soundboard 紹介ポスター"></a>
 
@@ -24,7 +24,7 @@ SDカードもWi-Fiも不要です。時刻を設定しなければ、ずっと�
 
 ### PCから時刻を合わせる
 
-1. 実機で v7.9h-M を起動し、データ通信対応のUSBケーブルでPCにつなぎます。シリアルモニターは閉じてください。
+1. 実機で v7.9i.4 を起動し、データ通信対応のUSBケーブルでPCにつなぎます。シリアルモニターは閉じてください。
 2. PCのChromeで [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) を開きます。実機シミュレーターのすぐ下にある **PCの時刻 → 実機** パネルで、PCの日時とタイムゾーンを確認します。
 3. **USBで時刻同期** を押して実機のポートを選びます。「同期完了」が出たら実機の **Tab** で時刻を確認します。
 
@@ -65,9 +65,9 @@ Tab・Escで画面が切り替わると、カーソルと同じ小さな操作�
 
 ### 配布版を使う
 
-- [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases) で **v7.9h-M USB** のファイルが公開されている場合は、`Soundboard-v7.9h-M-USB.merged.bin` と `SHA256SUMS.txt` を同じフォルダに保存します。Macではそのフォルダで `shasum -a 256 -c SHA256SUMS.txt` を実行し、`OK` を確認してください。
+- [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases) で **v7.9i.4 USB** のファイルが公開されている場合は、`Soundboard-v7.9i.4-USB.merged.bin` と `SHA256SUMS.txt` を同じフォルダに保存します。Macではそのフォルダで `shasum -a 256 -c SHA256SUMS.txt` を実行し、`OK` を確認してください。
 - M5Burnerでは `Cardputer ADV Soundboard Studio` を検索し、機種とバージョンを確認してから **Burn** を押します。v7.8には時計機能がありません。
-- M5Launcherを残す場合は、LauncherのWebUIから新規の枠への導入を優先してください。アプリ本体は約2.82 MiBで、配置用の余裕も必要です。空き不足や他のアプリの移動・削除が表示されたら中断してください。v7.9h-MでのLauncher経由の動作は未確認です。
+- M5Launcherを残す場合は、LauncherのWebUIから新規の枠への導入を優先してください。アプリ本体は約2.82 MiBで、配置用の余裕も必要です。空き不足や他のアプリの移動・削除が表示されたら中断してください。v7.9i.4でのLauncher経由の動作は未確認です。
 
 ### Arduino IDEでビルドする
 
@@ -82,7 +82,7 @@ Tab・Escで画面が切り替わると、カーソルと同じ小さな操作�
 | `opening.h` | 起動画面 |
 | `sound_pack.h` | 36音・ドット絵・アニメ速度 |
 
-| Arduino IDE | v7.9h-M USB |
+| Arduino IDE | v7.9i.4 USB |
 |---|---|
 | Board | `M5Cardputer` |
 | Flash Size | `4MB (32Mb)` |

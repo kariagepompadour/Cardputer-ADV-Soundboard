@@ -1,5 +1,4 @@
 #define SB_USB_ONLY
-#define SB_USB_ONLY
 #ifndef SB_USB_ONLY
 #include <WiFi.h>
 #endif
@@ -10,7 +9,7 @@
 #include "opening.h"
 
 // ==========================================
-// Cardputer ADV Soundboard (v7.9h-M)
+// Cardputer ADV Soundboard (v7.9i.4)
 // ==========================================
 static constexpr int SCREEN_W   = 240;
 static constexpr int SCREEN_H   = 135;
@@ -166,6 +165,7 @@ void triggerPlay() {
   }
 }
 
+int codeProgress=0;
 void renderUI() {
   if (TOTAL_SOUNDS <= 0) return;
   const SoundItem &item = SOUND_LIST[currentIndex];
@@ -197,6 +197,11 @@ void renderUI() {
 
   if (overview) {
     drawOverview();
+    if(codeProgress>=2){
+      canvas.fillRect(171,0,69,16,0x2104);
+      canvas.setCursor(175,5); canvas.setTextColor(TFT_YELLOW);
+      canvas.printf("%d/10",codeProgress);
+    }
     canvas.pushSprite(0, 0);
     return;
   }
@@ -235,19 +240,19 @@ void renderUI() {
 enum class BootStage { WaitIdle, Title, WaitRelease, Ready };
 BootStage bootStage = BootStage::WaitIdle;
 
-static constexpr char FW_VERSION[] = "7.9h-M";
+static constexpr char FW_VERSION[] = "7.9i.4";
 static constexpr int ART_HEIGHT = 124;
 void showOpening() {
   static_assert(sizeof(openingPixels)/sizeof(openingPixels[0]) == SCREEN_W*ART_HEIGHT, "Opening size");
   for (int y=0; y<ART_HEIGHT; ++y)
     for (int x=0; x<SCREEN_W; ++x)
       canvas.drawPixel(x, y, uint16_t(pgm_read_word(openingPixels + y*SCREEN_W + x)));
-  // The original baked-in footer is excluded from opening.h.
+  // Keep version and start prompt separate from the artwork.
   canvas.fillRect(0, ART_HEIGHT, SCREEN_W, SCREEN_H-ART_HEIGHT, 0x0863);
   canvas.setTextSize(1);
   canvas.setTextColor(0xFEE8);
   canvas.setCursor(4, 126);
-  canvas.printf("%d SOUNDS", TOTAL_SOUNDS);
+  canvas.print("PRESS ANY KEY TO START");
   canvas.setTextColor(0x7FFF);
   canvas.setCursor(SCREEN_W - 4 - 6 * sizeof(FW_VERSION), 126);
   canvas.printf("v%s", FW_VERSION);
@@ -333,9 +338,34 @@ void loop() {
     if (hid == 0x51) arrow = '.';
   }
   if (!arrow && typed && strchr(",/;.", typed)) arrow = typed;
+  if(Reels::fever){
+    const uint32_t elapsed=now-Reels::began;
+    if(elapsed>=Reels::finishTime && Reels::sounded && !M5Cardputer.Speaker.isPlaying()){
+      Reels::fever=false;
+      M5Cardputer.Speaker.stop();isPlaying=false;
+      overview=true;lastKeyTime=now;
+      Reels::go(Reels::base?Reels::Clock:Reels::Board);
+      Reels::blocked=pressed;
+      if(!Reels::base)renderUI();
+    }else{
+      if(Reels::countCue(elapsed))navigationCue();
+      if(elapsed>=Reels::hitTime&&!Reels::sounded){
+        Reels::sounded=true;
+        const auto &sound=SOUND_LIST[Reels::winner];
+        if(sound.wavData&&sound.wavLen)M5Cardputer.Speaker.playWav(sound.wavData,sound.wavLen,3);
+      }
+      Reels::draw(Reels::base+esp_timer_get_time()/1000+int64_t(Reels::offset)*60000,elapsed);
+      canvas.pushSprite(0,0);
+    }
+    delay(15);return;
+  }
   const bool wake = Reels::page == Reels::Clock && pressed && !Reels::blocked && !status.tab;
+  if(Reels::page!=Reels::Board || esc || status.tab || status.enter || status.del){
+    Reels::code.pos=codeProgress=0;Reels::code.previous=0;
+  }
   // Consume the entire wake press, including HID-only arrows.
   if (wake && (arrow || typed || esc || status.enter || status.del)) {
+    if(arrow){bool skip;Reels::code.scan(M5Cardputer.Keyboard,now,skip);}
     Reels::go(Reels::Board);
     Reels::blocked = true;
     lastKeyTime = now;
@@ -360,7 +390,7 @@ void loop() {
     delay(8);return;
   }
   // With no automatic clock, restore the original silent grid timeout.
-  if (overview && !pressed && (!Reels::base || !Reels::enabled)
+  if (overview && !(Reels::code.pos>=2 && uint32_t(now-Reels::code.last)<=8000) && !pressed && (!Reels::base || !Reels::enabled)
       && uint32_t(now - lastKeyTime) >= 3000U) {
     overview = false;
   }
@@ -385,6 +415,17 @@ void loop() {
   heldSlots = slots;
   heldPlay = play;
   if (newSlots || newPlay) lastKeyTime = now;
+  bool consume=false;
+  const bool hit=Reels::code.scan(M5Cardputer.Keyboard,now,consume);
+  codeProgress=Reels::code.pos;
+  if(hit){
+      M5Cardputer.Speaker.stop();isPlaying=false;
+      Reels::winner=random(TOTAL_SOUNDS);
+      Reels::began=now;Reels::fever=true;Reels::sounded=false;Reels::lastCue=0;
+      heldArrow=0;heldSlots=0;heldPlay=false;
+      return;
+    }
+  if(consume){renderUI();delay(3);return;}
   if ((changed || newSlots || newPlay || newArrow) && pressed && !esc) {
 
     if (play) {
@@ -415,6 +456,10 @@ void loop() {
     }
   }
 
-  renderUI();
-  delay(20);
+  static bool gridPainted=false;
+  static uint32_t refresh=0;
+  if(!overview || !gridPainted || changed || newArrow || newSlots || newPlay || uint32_t(now-refresh)>=80){
+    renderUI();refresh=now;gridPainted=overview;
+  }
+  delay(overview?3:20);
 }
