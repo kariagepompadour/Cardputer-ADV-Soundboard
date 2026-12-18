@@ -2,7 +2,7 @@
 
 [English](README.md) · [日本語](README_JA.md)　 |　 [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) · [GitHub Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases)
 
-**Web Studio v7.9h-M · 実機 v7.9i.4 · USB 版 · 開発プレビュー**
+**Web Studio v7.9j.7 · 実機 v7.9j.7 · Wi-Fi + USB 版 · 開発プレビュー**
 
 <a href="./poster_JA.png"><img src="./poster_JA.png" align="right" width="34%" alt="Cardputer ADV Soundboard 紹介ポスター"></a>
 
@@ -24,11 +24,30 @@ SDカードもWi-Fiも不要です。時刻を設定しなければ、ずっと�
 
 ### PCから時刻を合わせる
 
-1. 実機で v7.9i.4 を起動し、データ通信対応のUSBケーブルでPCにつなぎます。シリアルモニターは閉じてください。
+1. 実機で v7.9j.7 を起動し、データ通信対応のUSBケーブルでPCにつなぎます。シリアルモニターは閉じてください。
 2. PCのChromeで [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) を開きます。実機シミュレーターのすぐ下にある **PCの時刻 → 実機** パネルで、PCの日時とタイムゾーンを確認します。
 3. **USBで時刻同期** を押して実機のポートを選びます。「同期完了」が出たら実機の **Tab** で時刻を確認します。
 
-PCの日時と現在のUTC時差を送ります。音や絵は書き換えません。同期後はUSBを外しても、電源が入っている間は時計が動きます。**再起動後は再設定が必要です。** 同じタブを開いたまま同じポートに再接続すると自動同期を試みます。充電だけでは同期されません。書き込み前にはWeb Studioのタブを閉じてください。
+USBでPC時刻と現在のUTC時差を受け取ります。時差は変更時に保存します。**起動・再接続時にUSB自動同期** をオンにするとページを開いた時とUSB再接続時、許可済みの対象ポートが1つなら同期を試みます。別のESP32機器は外し、書き込み前はタブを閉じてください。ブラウザの許可が切れた場合や再起動がUSBの再接続として認識されない場合はボタンを押します。充電だけでは同期できません。
+
+### Web StudioからWi-Fiを登録する（USB）
+
+1. 実機 v7.9j.7 と Web Studio v7.9j.7 を使います。USBデータケーブルで信頼できるPCに接続し、実機は一覧画面に戻します。シリアルモニターを閉じます。
+2. PC版Chromeで同梱の `index.html` を開き、時計欄の **Wi-Fi設定 · USB経由** → **① USBで実機を接続** を押し、CardputerのUSBポートを選びます。接続確認後に **② Wi-Fiを検索** を押すと、実機が周囲のWi-Fiを検索します。
+3. 2.4 GHzの一覧から選ぶかSSIDを手入力し、パスワードを入力して **接続して保存**。SSIDはUTF-8で1〜32バイト、パスワードは半角英数記号8〜63文字。IP取得後に実機へ保存します。接続と時刻同期は別です。時刻は実機で確認してください。
+4. **設定を取得** で登録先と自動同期の状態を確認できます。**自動同期** でWi-Fi自動同期の切替、**登録解除** で削除します。USB自動同期は別の設定です。
+
+パスワードは実機から読み出しません。Web StudioはJSON・ブラウザ保存領域に記録しません。USB通信は暗号化されていません。信頼できるページと機器だけを使い、パスワードマネージャーによる保存は必要に応じて断ってください。
+
+### Wi-Fiで電源投入時に自動設定
+
+1. **Tab** で設定へ。時計が出たらもう一度 **Tab**。日本以外では **Z** で時差を確認します。
+2. **W** → 2.4 GHzの一覧から上下キーで選択 → **Enter** → パスワード → **Enter**。一覧は最大20件。**R** で再検索、**M** でSSID手入力。右上の **Del** で1文字削除。パスワードは伏せ字で、**Fn** を押している間だけ表示します。半角の印字可能な英数字・記号を使い、SSIDは1〜32文字、パスワードは8〜63文字。左上のEscキーは取消用です。IP取得後に本体のNVSに保存します。**NTP synced** が出たら **Enter** で確認します。
+3. **N** はWi-Fi自動同期（初期ON）、**R** は即時再同期、**X** は保存した接続情報の登録解除です。設定は暗号化を前提としていません。Xは物理消去を保証しません。譲渡時はバックアップを保護し本体を全消去してください。
+
+電源OFF中は時刻を保持しません。自動同期ONなら起動約4.5秒後に登録済みWi-FiでNTPを試します。USBの時刻は先に使用でき、Wi-Fi接続やNTP取得に失敗しても維持されます。IP取得だけでは時計は切り替わりません。NTP成功後はUSB再接続でも時刻と時差を維持します。次の同期失敗後や自動同期OFF時はUSB同期を再び受け付けます。通常は同期後に無線を停止し6時間後に再同期します。未同期で失敗すると5分、15分、1時間、以後6時間後に再試行します。手動設定後はその起動中の自動Wi-Fi同期を休止します。時刻がない場合は従来どおり時計を自動表示しません。
+
+Wi-Fi検索や新しい接続先の試行で自動同期が中断された場合、設定を抜けると再試行します。NTP時刻の保護中にPCと時差が異なる場合はWeb Studioに通知します。実機の設定画面で **Z** を押して確認してください。設定画面では約3分無操作で未確定の入力を破棄し、時計または一覧に戻ります（保存エラー時や接続試行中を除く）。
 
 ### 実機だけで合わせる
 
@@ -65,31 +84,42 @@ Tab・Escで画面が切り替わると、カーソルと同じ小さな操作�
 
 ### 配布版を使う
 
-- [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases) で **v7.9i.4 USB** のファイルが公開されている場合は、`Soundboard-v7.9i.4-USB.merged.bin` と `SHA256SUMS.txt` を同じフォルダに保存します。Macではそのフォルダで `shasum -a 256 -c SHA256SUMS.txt` を実行し、`OK` を確認してください。
+- [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases) で **v7.9j.7 WiFi-USB** のファイルが公開されている場合は、`Soundboard-v7.9j.7-WiFi-USB.merged.bin` と `SHA256SUMS.txt` を同じフォルダに保存します。Macではそのフォルダで `shasum -a 256 -c SHA256SUMS.txt` を実行し、`OK` を確認してください。
 - M5Burnerでは `Cardputer ADV Soundboard Studio` を検索し、機種とバージョンを確認してから **Burn** を押します。v7.8には時計機能がありません。
-- M5Launcherを残す場合は、LauncherのWebUIから新規の枠への導入を優先してください。アプリ本体は約2.82 MiBで、配置用の余裕も必要です。空き不足や他のアプリの移動・削除が表示されたら中断してください。v7.9i.4でのLauncher経由の動作は未確認です。
+- M5Launcherを残す場合は、LauncherのWebUIから新規の枠への導入を優先してください。アプリ本体は約3.37 MiBで、配置用の余裕も必要です。空き不足や他のアプリの移動・削除が表示されたら中断してください。v7.9j.7でのLauncher経由の動作は未確認です。
 
 ### Arduino IDEでビルドする
 
-**最初に「ツール → Partition Scheme」で Huge APP を選択してください。** 標準設定では36音が収まらず、`text section exceeds available space in board` が出ます。
+**Partition Scheme → Custom** を選択。Huge APP は容量不足です。同梱の partitions.csv が必須です。
 
-次の4ファイルを `Cardputer-ADV-Soundboard/` 直下に置き、ボードパッケージと `M5Cardputer` ライブラリを導入して、スケッチを開きます。
+次の5ファイルを `Cardputer-ADV-Soundboard/` 直下に置き、ボードパッケージと `M5Cardputer` ライブラリを導入して、スケッチを開きます。
 
 | ファイル | 役割 |
 |---|---|
 | `Cardputer-ADV-Soundboard.ino` | 本体スケッチ・キー操作・再生 |
 | `reels.h` | リール時計・設定・USB同期 |
 | `opening.h` | 起動画面 |
+| `partitions.csv` | 専用パーティション設定 |
 | `sound_pack.h` | 36音・ドット絵・アニメ速度 |
 
-| Arduino IDE | v7.9i.4 USB |
+| Arduino IDE | v7.9j.7 WiFi-USB |
 |---|---|
 | Board | `M5Cardputer` |
 | Flash Size | `4MB (32Mb)` |
-| **Partition Scheme** | **`Huge APP (3MB No OTA/1MB SPIFFS)`** |
+| **Partition Scheme** | **`Custom`** |
 | USB CDC On Boot | Enabled |
+| USB Mode | Hardware CDC and JTAG |
+| M5Cardputer / M5Unified / M5GFX | 1.1.1 / 0.3.1 / 0.3.1 |
 
-M5Stack ESP32 3.3.10でのビルド例は2,956,507 / 3,145,728バイトです。長い音を追加すると上限を超える場合があります。設定を確認し、直接書き込む場合は **Upload** を押します。
+**書き込み前の注意**　結合版を直接書き込むとLauncher、Wi-Fi登録、時差、自動表示・同期の設定が消えます。事前にバックアップしてください。
+
+**Web Studio v7.9j.7**　音源を差し替えるときは、10秒と「空き時間＋差し替え前の音の時間」の短い方まで自動選択します。開始位置と速度を調整して緑色の範囲を試聴し、スロットに保存してください。途中で切る場合は末尾を最大15ミリ秒フェードアウトします。元ファイルと既存のJSONは変更しません。
+
+**音源上限**　同梱Web StudioのWAV合計は2,700,000バイトまで。36音で約84.3秒、標準から約12.8秒追加できます。超過時はJSONで保存し、音を短くしてから書き出してください。旧版のヘッダーは保護がないため本版で再出力します。音源以外の変更でも容量は増えます。書き込み前にエクスポートしたアプリ単体の .ino.bin が4,063,232バイト以下であることを確認してください。
+
+**入力と同期**　実機では左上キーはEscのため、バッククォートとチルダはSSID・パスワードに使用できません。USB自動同期の応答待ちは4秒、手動は12秒です。書き込み時はタブを閉じてください。
+
+実測アプリ 3,534,288 バイト。Customで表示される16MBではなく、上限は4,063,232バイトです。 M5Stack ESP32 3.3.10.
 
 ## Web Studioで自分の音と絵を使う
 

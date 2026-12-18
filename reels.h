@@ -2,7 +2,7 @@
 // Clock follows SOUND TERRARIUM's UTC + local offset and offline fallback.
 // Separate NVS namespace. Never read other applications' Wi-Fi credentials.
 namespace Reels {
-enum Page { Board, Clock, Menu, Date, Network, Password, Zone };
+enum Page { Board, Clock, Menu, Date, Network, Password, Zone, Picker };
 Page page=Board;
 String input,ssid,pass,proposed;
 int offset=540,editing=540;
@@ -12,6 +12,15 @@ uint32_t attempt=0,paint=0;
 int failures=0;
 int64_t base=0;
 volatile bool notified=false;
+bool bootPending=false;
+const char *wifiError="Wi-Fi failed";
+uint32_t savedAttempt=0;
+bool savedBoot=false,ntpProtected=false,fever=false;
+void resumeInterrupted(){
+  if(online && !testing && autoNet && !manual && ssid.length()){
+    bootPending=true;attempt=millis();
+  }
+}
 bool store(const char *name,int v){
   Preferences p;
   if(!p.begin("sbclock",false)){saveError=true;return false;}
@@ -24,24 +33,27 @@ struct Credentials{char name[33];char secret[64];};
 void synced(struct timeval *tv){if(tv&&tv->tv_sec>=1704067200LL&&tv->tv_sec<4102444800LL)notified=true;}
 void disconnect(){
   if(ntp)esp_sntp_stop();
-  if(online)WiFi.disconnect(true,false);
+  if(online){WiFi.disconnect(false,false);WiFi.mode(WIFI_OFF);}
   notified=false;online=ntp=testing=false;trialName="";trialSecret="";paint=0;
 }
 bool removeKey(Preferences &p,const char *k){return !p.isKey(k)||p.remove(k);}
 void forget(){
-  disconnect();failed=false;
+  bootPending=false;disconnect();failed=false;
   Preferences p;
   if(!p.begin("sbclock",false)){saveError=true;return;}
   bool ok=removeKey(p,"ssid") && removeKey(p,"pass") && removeKey(p,"wifi");
   p.end();saveError=!ok;
-  if(ok){ssid="";pass="";proposed="";}
+  if(ok){ntpProtected=false;ssid="";pass="";proposed="";}
 }
-void connectClock(bool trial=false){
+void connectClock(bool trial=false,const String *name=nullptr,const String *pw=nullptr){
   if(isPlaying||(!trial&&!ssid.length()))return;
+  if(trial)resumeInterrupted();
   disconnect();
-  if(trial){trialName=proposed;trialSecret=input;}testing=trial;failed=false;online=true;
+  if(trial){savedAttempt=attempt;savedBoot=bootPending;}
+  bootPending=false;wifiError="Wi-Fi failed";
+  if(trial){trialName=name?*name:proposed;trialSecret=pw?*pw:input;}testing=trial;failed=false;online=true;
   WiFi.persistent(false);WiFi.mode(WIFI_STA);WiFi.setAutoReconnect(false);
-  WiFi.begin(trial?proposed.c_str():ssid.c_str(),trial?input.c_str():pass.c_str());
+  WiFi.begin(trial?trialName.c_str():ssid.c_str(),trial?trialSecret.c_str():pass.c_str());
   attempt=millis();
 }
 void commitTrial(){
@@ -62,9 +74,10 @@ void commitTrial(){
 #else
 void disconnect(){paint=0;}
 #endif
+void webCommand(char *cmd);
 bool fromUsb=false;
 void usbClock(uint32_t now){
-  static char line[48];
+  static char line[224];
   static int count=0;
   static uint32_t sent=0;
   static bool acknowledged=false;
@@ -77,11 +90,14 @@ void usbClock(uint32_t now){
     if(c<0)return;
     if(c=='\r')continue;
     if(c!='\n'){
-      if(count>=0 && count<47 && c>=32 && c<=126)line[count++]=char(c);
+      if(count>=0 && count<223 && c>=32 && c<=126)line[count++]=char(c);
       else count=-1;
       continue;
     }
     int len=count;count=0;
+    if(len>=5 && !strncmp(line,"SBW1 ",5)){
+      line[len]=0;webCommand(line+5);memset(line,0,sizeof line);continue;
+    }
     if(len<17 || strncmp(line,"SB79 ",5))continue;
     line[len]=0;
     int split=line[15]==' '?15:18;
@@ -96,9 +112,15 @@ void usbClock(uint32_t now){
     const int64_t utc=strtoll(line+5,nullptr,10)*(split==15?1000LL:1LL);
     int zone=atoi(line+split+1);
     if(utc<1704067200000LL||utc>=4102444800000LL||zone< -720||zone>840)continue;
-    disconnect();manual=false;failed=false;fromUsb=true;attempt=now;failures=0;paint=0;
+    // A confirmed NTP clock survives USB reconnects, including its time zone.
+    // USB fallback must never cancel a pending attempt or reset its timeout.
+    if(base && ntpProtected && autoNet && ssid.length()){
+      acknowledged=true;Serial.print(offset==zone?"SB79 NTP\n":"SB79 NTP ZONE\n");continue;
+    }
+    ntpProtected=false;manual=false;fromUsb=true;paint=0;
     base=utc-esp_timer_get_time()/1000;
-    offset=zone;acknowledged=true;
+    if(offset!=zone){store("zone",zone);offset=zone;}
+    acknowledged=true;
     Serial.print("SB79 OK\n");
   }
 }
@@ -119,21 +141,128 @@ void begin(){
     p.end();
   }
 #ifndef SB_USB_ONLY
-  if(autoNet&&ssid.length())connectClock();
+  bootPending=autoNet&&ssid.length();attempt=millis();
 #endif
 }
 uint32_t retryDelay(){
   const uint32_t delays[]={300000,900000,3600000,21600000};
   return base||failures==0?21600000:delays[min(failures-1,3)];
 }
+bool reveal=false, scanning=false;
+String names[20];
+int found=0,choice=0;
+uint32_t scanStart=0;
+void endScan(){
+  if(scanning){
+    WiFi.scanDelete();WiFi.mode(WIFI_OFF);scanning=false;paint=0;
+  }
+}
+void startScan(){
+  resumeInterrupted();disconnect();endScan();found=choice=0;
+  WiFi.persistent(false);WiFi.mode(WIFI_STA);WiFi.setAutoReconnect(false);
+  scanning=true;scanStart=millis();paint=0;
+  if(WiFi.scanNetworks(true,false,false,180)==WIFI_SCAN_FAILED)endScan();
+}
+String wireName(const String &name){
+  static const char digits[]="0123456789ABCDEF";
+  String out;
+  for(unsigned i=0;i<name.length();i++){
+    const unsigned char b=name[i];
+    out+=digits[b>>4];out+=digits[b&15];
+  }
+  return out;
+}
+bool unpackField(const char *p,int limit,String &out){
+  int n=strlen(p);
+  if(!n || n%2 || n>limit*2)return false;
+  for(int i=0;i<n;i+=2){
+    if(!isxdigit(p[i])||!isxdigit(p[i+1]))return false;
+    char pair[]={p[i],p[i+1],0};
+    int b=strtol(pair,nullptr,16);
+    if(b<32||b==127)return false;
+    out+=char(b);
+  }
+  return true;
+}
+bool webScan=false,webTrial=false;
+void reply(const char *value){
+  if(Serial){Serial.print("SBW1 ");Serial.print(value);Serial.print("\n");}
+}
+void reportNet(){
+  String out=autoNet?"STATE 1 ":"STATE 0 ";
+  out+=ssid.length()?wireName(ssid):String("-");
+  reply(out.c_str());
+}
+void webCommand(char *cmd){
+  if(!strcmp(cmd,"HELLO")){reply("SOUNDBOARD 1");return;}
+  if(!strcmp(cmd,"STATUS")){reportNet();reply("OK");return;}
+  if(fever||webScan||webTrial||testing||scanning||page==Network||page==Password||page==Picker||isPlaying){
+    reply("BUSY");return;
+  }
+  if(!strcmp(cmd,"SCAN")){
+    webScan=true;startScan();
+    if(!scanning){webScan=false;reply("SCANERR");}
+    return;
+  }
+  if(!strcmp(cmd,"FORGET")){
+    forget();reportNet();reply(saveError?"SAVEERR":"OK");return;
+  }
+  if(!strcmp(cmd,"AUTO 0")||!strcmp(cmd,"AUTO 1")){
+    if(!store("net",cmd[5]=='1')){reply("SAVEERR");return;}
+    autoNet=cmd[5]=='1';paint=0;
+    if(!autoNet){bootPending=false;disconnect();}
+    else if(!online&&!manual&&ssid.length()){bootPending=true;attempt=millis()-4500U;}
+    reportNet();reply("OK");return;
+  }
+  if(!strncmp(cmd,"JOIN ",5)){
+    char *split=strchr(cmd+5,' ');
+    if(!split){reply("INVALID");return;}
+    *split=0;
+    String name,pw;
+    if(!unpackField(cmd+5,32,name)||!unpackField(split+1,63,pw)||pw.length()<8){
+      reply("INVALID");return;
+    }
+    saveError=false;webTrial=true;
+    connectClock(true,&name,&pw);reply("CONNECTING");return;
+  }
+  reply("INVALID");
+}
+
 void tick(uint32_t now){
+  if(scanning){
+    int n=WiFi.scanComplete();
+    if(n==WIFI_SCAN_RUNNING && uint32_t(now-scanStart)<12000)return;
+    for(int i=0;i<n&&found<20;i++){
+      String name=WiFi.SSID(i);
+      if(!name.length()||name.length()>32)continue;
+      bool seen=false;
+      for(int k=0;k<found;k++)if(names[k]==name)seen=true;
+      if(!seen)names[found++]=name;
+    }
+    endScan();
+    if(webScan){
+      webScan=false;
+      if(n<0){reply("SCANERR");return;}
+      for(int i=0;i<found;i++){
+        String row="AP ";row+=wireName(names[i]);reply(row.c_str());
+      }
+      reportNet();reply("OK");
+    }
+    return;
+  }
+  if(page==Picker||page==Network||page==Password)return;
 #ifndef SB_USB_ONLY
   if(!online){
-    if(autoNet&&!manual&&!isPlaying&&ssid.length() && uint32_t(now-attempt)>=retryDelay())connectClock();
+    // Allow startup to settle. Defer radio startup during playback.
+    if(autoNet&&!manual&&!isPlaying&&ssid.length() &&
+       uint32_t(now-attempt)>=(bootPending?4500UL:retryDelay()) &&
+       !M5Cardputer.Speaker.isPlaying())connectClock();
     return;
   }
   if(!ntp && WiFi.status()==WL_CONNECTED && uint32_t(WiFi.localIP())!=0){
-    if(testing){commitTrial();testing=false;trialName="";trialSecret="";}
+    if(testing){commitTrial();
+      if(webTrial){webTrial=false;reportNet();reply(saveError?"SAVEERR":"JOINED");}
+      testing=false;trialName="";trialSecret="";}
     ntp=true;notified=false;attempt=now;paint=0;
     sntp_set_time_sync_notification_cb(synced);
     configTzTime("UTC0","ntp.nict.jp","pool.ntp.org","time.google.com");
@@ -142,11 +271,22 @@ void tick(uint32_t now){
     timeval tv={};gettimeofday(&tv,nullptr);
     if(tv.tv_sec>=1704067200LL&&tv.tv_sec<4102444800LL){
       base=int64_t(tv.tv_sec)*1000+tv.tv_usec/1000-esp_timer_get_time()/1000;
-      manual=fromUsb=failed=false;failures=0;disconnect();attempt=now;return;
+      ntpProtected=true;manual=fromUsb=failed=false;failures=0;disconnect();attempt=now;return;
     }
   }
-  if(uint32_t(now-attempt)>=30000){
-    ntpFailed=ntp;disconnect();failed=true;attempt=now;failures=min(failures+1,4);
+  const auto status=WiFi.status();
+  const bool rejected=!ntp && uint32_t(now-attempt)>=1500 &&
+      (status==WL_NO_SSID_AVAIL || status==WL_CONNECT_FAILED);
+  if(rejected || uint32_t(now-attempt)>=30000){
+    if(rejected)wifiError=status==WL_NO_SSID_AVAIL?"SSID not found":"Check password / AP";
+    if(!rejected&&!ntp)wifiError="Check password / AP";
+    if(webTrial){
+      webTrial=false;reply(!rejected?"TIMEOUT":status==WL_NO_SSID_AVAIL?"MISSING":"AUTH");
+    }
+    bool trial=testing;
+    ntpFailed=ntp;disconnect();failed=true;
+    if(trial){attempt=savedAttempt;bootPending=savedBoot;}
+    else {ntpProtected=false;attempt=now;failures=min(failures+1,4);}
   }
 #endif
 }
@@ -159,26 +299,27 @@ bool setDate(){
   setenv("TZ","UTC0",1);tzset();
   time_t epoch=mktime(&t);
   if(epoch<0||t.tm_mday!=d||t.tm_mon!=m-1)return false;
-  disconnect();failed=false;manual=true;fromUsb=false;
+  bootPending=false;disconnect();failed=false;ntpProtected=false;manual=true;fromUsb=false;
   base=(int64_t(epoch)-offset*60)*1000-esp_timer_get_time()/1000;
   return true;
 }
-void go(Page next){page=next;paint=0;input="";invalid=false;editing=offset;}
+void go(Page next){if(page==Picker)endScan();reveal=false;page=next;paint=0;input="";invalid=false;editing=offset;}
 void key(char c,bool enter,bool del,bool tab,bool esc){
   if(page==Clock){go(tab?Menu:Board);return;}
   if(esc||tab){if(page==Menu)saveError=false;go(page==Menu?Board:Menu);return;}
   if(page==Menu){
+    if(webScan||webTrial)return;
     saveError=false;
     switch(tolower((unsigned char)c)){
       case 'm':go(Date);break;
       case 'z':go(Zone);break;
       case 'a':if(store("auto",!enabled))enabled=!enabled;break;
 #ifndef SB_USB_ONLY
-      case 'w':go(Network);break;
-      case 'r':if(ssid.length()&&!isPlaying){connectClock();go(Clock);}break;
+      case 'w':go(Picker);startScan();break;
+      case 'r':if(ssid.length()&&!isPlaying){connectClock();paint=0;}break;
       case 'n':if(store("net",!autoNet)){
         autoNet=!autoNet;
-        if(!autoNet)disconnect();
+        if(!autoNet){bootPending=false;disconnect();}
         else if(!isPlaying&&ssid.length())connectClock();
       }break;
       case 'x':forget();break;
@@ -187,10 +328,19 @@ void key(char c,bool enter,bool del,bool tab,bool esc){
     if(enter && (base||online))go(Clock);
     return;
   }
+  if(page==Picker){
+    if(c=='m'||c=='M'){go(Network);return;}
+    if(c=='r'||c=='R'){startScan();return;}
+    if(!found)return;
+    if(c==';'||c==',')choice=(choice+found-1)%found;
+    if(c=='.'||c=='/')choice=(choice+1)%found;
+    if(enter){proposed=names[choice];go(Password);}
+    return;
+  }
   if(page==Zone){
     if(c=='-'||c==',')editing=max(-720,editing-15);
     if(c=='='||c=='+'||c=='/')editing=min(840,editing+15);
-    if(enter){if(store("zone",editing))offset=editing;go(Menu);}
+    if(enter){if(store("zone",editing)){if(manual)base+=int64_t(offset-editing)*60000;offset=editing;paint=0;}go(Menu);}
     return;
   }
   invalid=false;
@@ -209,7 +359,7 @@ void key(char c,bool enter,bool del,bool tab,bool esc){
   }else if(page==Password){
     if(input.length()<8){invalid=true;return;}
     #ifndef SB_USB_ONLY
-    if(!isPlaying){connectClock(true);go(Clock);}
+    if(!isPlaying){connectClock(true);go(Menu);}
 #endif
   }
 }
@@ -219,17 +369,49 @@ void label(int x,int y,uint16_t color,const char* text){
 }
 void panel(){
   canvas.fillSprite(bg);
-  label(9,7,gold,"SOUND BOARD   /   REEL CLOCK");
+  if(page==Picker){
+    label(8,5,gold,"Wi-Fi  1/2   Select network (2.4GHz)");
+    if(scanning)label(10,46,ice,"Scanning...");
+    else if(!found)label(10,46,ice,"No networks. R Retry / M Type name");
+    else for(int i=choice/5*5;i<found&&i<choice/5*5+5;i++){
+      int y=23+14*(i%5);
+      if(i==choice)canvas.fillRoundRect(4,y-3,231,14,3,0x2349);
+      label(8,y,i==choice?gold:TFT_WHITE,i==choice?">":" ");
+      label(20,y,i==choice?gold:TFT_WHITE,names[i].c_str());
+    }
+    label(8,96,ice,"Up/Down  ENTER Select   R Rescan");
+    label(8,115,TFT_WHITE,"M Type SSID             ESC Cancel");
+    return;
+  }
+  if(page==Password||page==Network){
+    bool pw=page==Password;
+    label(8,5,gold,pw?"Wi-Fi  2/2   Password":"Wi-Fi  1/2   Type SSID");
+    label(8,21,ice,pw?proposed.c_str():"2.4 GHz network name");
+    canvas.fillRoundRect(5,35,230,32,4,0x2125);
+    for(unsigned i=0;i<input.length();i++){
+      canvas.setCursor(10+(i%32)*7,40+(i/32)*13);
+      canvas.setTextColor(TFT_WHITE);
+      canvas.print(pw&&!reveal?'*':input[i]);
+    }
+    unsigned n=input.length();
+    canvas.fillRect(10+(n%32)*7,49+(n/32)*13,6,2,gold);
+    label(8,72,ice,"");canvas.printf("%u/%d",n,pw?63:32);
+    label(53,72,invalid?0xF986:gold,invalid?(pw?"Minimum 8 characters":"Enter network name"):pw?(reveal?"Release Fn to hide":"Hold Fn to show"):"Aa: Shift");
+    label(8,91,TFT_WHITE,"DEL Backspace     ESC Cancel");
+    label(8,111,ice,pw?"ENTER Connect":"ENTER Next: Password");
+    return;
+  }
+  label(9,7,gold,"CLOCK SETTINGS    W: Wi-Fi setup");
   canvas.fillRect(8,21,224,1,0x3209);
   if(page==Menu){
     label(8,26,ice,"M Manual   Z Zone   USB: PC sync");
     label(8,40,TFT_WHITE,enabled?"A Auto clock: ON":"A Auto clock: OFF");
 #ifndef SB_USB_ONLY
-    label(8,54,TFT_WHITE,autoNet?"W Wi-Fi    N Auto Wi-Fi: ON":"W Wi-Fi    N Auto Wi-Fi: OFF");
+    label(8,54,TFT_WHITE,autoNet?"W Wi-Fi setup   N Auto: ON":"W Wi-Fi setup   N Auto: OFF");
     if(ssid.length())label(8,68,TFT_WHITE,"R Sync now    X Forget Wi-Fi");
 #endif
     label(8,82,ice,"UTC");canvas.printf("%c%02d:%02d",offset<0?'-':'+',abs(offset)/60,abs(offset)%60);
-    label(8,96,gold,saveError?"Save failed - check settings":online?(ntp?"Waiting for NTP":"Connecting Wi-Fi"):failed?(ntpFailed?"NTP failed":"Wi-Fi failed"):base?"Time set":"Set time first");
+    label(8,96,gold,saveError?"Save failed - check settings":online?(ntp?"Waiting for NTP":"Connecting Wi-Fi"):failed?(fromUsb?(ntpFailed?"NTP failed / USB":"Wi-Fi failed / USB"):(ntpFailed?"NTP failed":wifiError)):base?(manual?"Manual time":fromUsb?"USB synced":"NTP synced"):bootPending?"Wi-Fi sync pending":"Set time first");
     label(8,116,ice,base?"ENTER View clock   ESC Back":"ESC Back");
   }else{
     label(10,33,ice,page==Date?"YYYYMMDDHHMM  /  24 HOURS":page==Zone?"UTC OFFSET  /  - or +":page==Network?"2.4 GHz Wi-Fi name (SSID)":"Wi-Fi password (8-63 chars)");
@@ -330,7 +512,7 @@ struct Code {
     return done;
   }
 } code;
-bool fever=false,sounded=false;
+bool sounded=false;
 int winner=0;
 uint32_t began=0;
 constexpr int leftStop=800, middleStop=1600, hitTime=middleStop+5000, finishTime=hitTime+4000;
@@ -431,8 +613,43 @@ void draw(int64_t ms,int elapsed=-1){
   canvas.fillRect(8,126,224,3,0x2187);
   canvas.fillRect(8,126,1+int((ms%60000)*223/60000),3,win?gold:ice);
 }
+// Track physical keys even on menu transitions. Shift changes alone are not keystrokes.
+template<class K> bool editKeys(K &kb,bool tab,bool enter,bool del,bool esc){
+  static uint64_t previous=0;
+  static unsigned controls=0;
+  const unsigned held=tab | (enter<<1) | (del<<2) | (esc<<3);
+  const unsigned down=held & ~controls;
+  controls=held;
+  const bool edit=page==Network||page==Password||page==Date||page==Zone;
+  uint64_t mask=0;
+  for(const auto &pt:kb.keyList()){
+    unsigned id=pt.y*14+pt.x;
+    if(id>=56)continue;
+    uint64_t bit=1ULL<<id;
+    mask|=bit;
+    if(!edit || (previous&bit) || tab || esc)continue;
+    auto raw=kb.getKeyValue(pt).value_first;
+    // HID action values coincide with ASCII *, ( and +. Filter before Shift.
+    if(raw==KEY_BACKSPACE||raw==KEY_ENTER||raw==KEY_TAB||raw<32||raw>126)continue;
+    auto ch=kb.getKey(pt);
+    if(ch>=32&&ch<=126){key(char(ch),false,false,false,false);paint=0;}
+  }
+  previous=mask;
+  if(edit&&down){key(0,down&2,down&4,down&1,down&8);blocked=true;paint=0;}
+  return edit;
+}
 bool handle(bool pressed,bool tab,bool enter,bool del,bool esc,char c,uint32_t now){
 
+  static uint32_t lastSettings=0;
+  if(pressed || page==Board || page==Clock)lastSettings=now;
+  else if(!saveError && !webScan && !webTrial && !testing && uint32_t(now-lastSettings)>=180000UL){
+    go(enabled&&base?Clock:Board);lastKeyTime=lastSettings=now;
+    if(page==Board){renderUI();return true;}
+  }
+  if(page==Password && reveal!=M5Cardputer.Keyboard.keysState().fn){
+    reveal=M5Cardputer.Keyboard.keysState().fn;paint=0;
+  }
+  bool editingKeys=editKeys(M5Cardputer.Keyboard,tab,enter,del,esc);
   if(!pressed || (page!=Board && !tab&&!enter&&!del&&!esc&&!c))blocked=false;
   if(page==Board){
     if(saveError && tab && pressed && !blocked){go(Menu);blocked=true;return true;}
@@ -442,7 +659,7 @@ bool handle(bool pressed,bool tab,bool enter,bool del,bool esc,char c,uint32_t n
       go(base?Clock:Menu);
     }else if(!saveError&&enabled&&base&&!pressed&&!isPlaying&&uint32_t(now-lastKeyTime)>=30000)go(Clock);
     else return false;
-  }else if(pressed&&!blocked&&(tab||enter||del||esc||c)){
+  }else if(!editingKeys&&pressed&&!blocked&&(tab||enter||del||esc||c)){
     blocked=true;key(c,enter,del,tab,esc);paint=0;
     if(page==Board){lastKeyTime=now;renderUI();return true;}
   }

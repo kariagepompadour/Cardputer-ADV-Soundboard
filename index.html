@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Cardputer ADV Soundboard v7.9h-M - Web Simulator & Pixel Studio</title>
+<title>Cardputer ADV Soundboard v7.9j.7 - Web Simulator & Pixel Studio</title>
 <style>
   :root {
     --bg: #111319;
@@ -381,6 +381,28 @@
   #studioVersion {font:700 13px Menlo,monospace;color:#ffda70;padding:5px 8px;background:#29251c;border:1px solid #665331;border-radius:6px}
   @media(max-width:1450px){header .toolbar{order:3;width:100%}.sim-column{top:104px}}
   @media(max-width:1120px){.sim-column{position:static}}
+
+  .sim-column:has(#wifiPanel[open]){position:static}
+  #wifiPanel{border-top:1px solid #355363;padding-top:4px;font-size:12px;line-height:1.55;color:#bbcbdd;overflow-wrap:anywhere}
+  #wifiPanel #netFields{display:grid;gap:9px;border:0;padding:10px 0;margin:0;min-width:0}
+  #wifiPanel input:not([type=checkbox]),#wifiPanel select{display:block;width:100%;min-width:0;box-sizing:border-box;padding:7px 9px;margin-top:3px;border:1px solid #426474;color:#efffff;background:#0c1621;border-radius:6px;font:14px monospace}
+  #wifiPanel select[hidden]{display:none}
+  #netJoin{background:#14645d;color:white}
+  #netForget{color:#ffb39f}
+  #netSuccess:not(:empty),#netStatus[data-ok="yes"]{background:#a3ffcf;color:#063826;border:2px solid #28db90;padding:10px;margin:8px 0;border-radius:6px;font-size:15px;font-weight:800;line-height:1.45;overflow-wrap:anywhere}
+  #netLink:disabled{opacity:1;color:#a3ffcf;background:#104336}
+  #netStatus{color:#a2eee3;font-weight:bold}
+  #netFields:disabled{opacity:.65}
+  #netStatus{display:block;min-height:1.6em;margin:6px 0;font-size:13px}
+  #netCount{font-weight:bold;color:#a4dbe8}
+  #netList{display:grid;gap:4px;padding:7px;border-radius:7px;border:1px solid #394f67;background:#101929;max-height:170px;overflow-y:auto;min-width:0}
+  #netList button{font:14px monospace;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;border-radius:5px;color:#e2f0ff;background:#1b2d41;border:1px solid transparent;padding:7px 10px;cursor:pointer}
+  #netList button:hover,#netList button:focus-visible{border-color:#81e6dc}
+  #netList button[aria-pressed=true]{background:#12524f;border-color:#51cfbf;color:white}
+  #netList button[aria-pressed=true]::before{content:"✓  "}
+
+  #netLink:not(:disabled),#netScan:not(:disabled){background:#14645d;border-color:#43c3b4;color:white}
+  #netFields button:disabled{opacity:.6;cursor:default}
 </style>
 </head>
 <body>
@@ -398,6 +420,7 @@
     <button class="tb-btn" id="btnLoadProject" data-i18n="btnLoadProject">📂 Open (.json)</button>
     <input type="file" id="projectFileInput" accept=".json,application/json" style="display:none;">
     <div class="tb-sep"></div>
+    <output id="audioSpace" style="font-size:12px;font-weight:bold" aria-live="polite"></output>
     <button class="tb-btn export" id="btnExportPack" data-i18n="btnExportPack">⬇ Export sound_pack.h</button>
     <div class="tb-sep"></div>
     <span id="saveState" role="status" style="font-size:12px;color:#9cecff">Loading…</span>
@@ -407,7 +430,7 @@
   <nav class="studio-help" aria-label="README">
     <a class="tb-btn" lang="ja" href="https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/blob/main/README_JA.md" target="_blank" rel="noopener noreferrer">README 日本語 ↗</a>
     <a class="tb-btn" lang="en" href="https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/blob/main/README.md" target="_blank" rel="noopener noreferrer">README English ↗</a>
-    <span id="studioVersion">v7.9h-M</span>
+    <span id="studioVersion">v7.9j.7</span>
   </nav>
 </header>
 
@@ -448,15 +471,18 @@
       </div>
 
       <canvas id="waveCanvas" width="520" height="84"></canvas>
+      <div style="line-height:1.6;margin:7px 0 12px;font-size:12px;font-variant-numeric:tabular-nums">
+        <strong id="clipInfo"></strong><div id="clipHint" style="color:#bcc9db"></div>
+      </div>
 
       <div class="grid-2">
         <div class="ctrl">
           <label><span data-i18n="lblStart">Trim Start</span><span id="valStart">0%</span></label>
-          <input type="range" id="trimStart" min="0" max="95" value="0">
+          <input type="range" id="trimStart" min="0" max="99.99" step="0.01" value="0">
         </div>
         <div class="ctrl">
           <label><span data-i18n="lblEnd">Trim End</span><span id="valEnd">100%</span></label>
-          <input type="range" id="trimEnd" min="5" max="100" value="100">
+          <input type="range" id="trimEnd" step="0.01" min="0.01" max="100" value="100">
         </div>
         <div class="ctrl">
           <label><span data-i18n="lblPitch">Speed / Pitch</span><span id="valPitch">1.00x</span></label>
@@ -583,7 +609,7 @@
         <div class="bezel">
           <div class="bezel-label">
             <span>CARDPUTER ADV</span>
-            <span>240×135px LCD • v7.6 Preview</span>
+            <span>240×135px LCD • v7.9j.7 Preview</span>
           </div>
           <canvas id="lcd" width="240" height="135"></canvas>
         </div>
@@ -615,10 +641,26 @@
         <div><time id="clock"></time><div id="zone"></div></div>
         <button type="button" class="tb-btn" id="sync"></button>
       </div>
+      <label style="display:flex;align-items:center;gap:5px;font-size:12px;padding:5px 0"><input type="checkbox" id="autoUsb"><span id="usbLabel"></span></label>
       <div class="clock-row clock-bottom">
         <output id="clockStatus" aria-live="polite"></output>
         <details><summary id="clockHelp"></summary><div id="clockHint"></div></details>
       </div>
+      <details id="wifiPanel">
+        <summary style="color:#86eee4;font-weight:bold;font-size:14px;padding:8px 0">Wi-Fi · USB</summary>
+        <div id="netHelp"></div>
+        <output id="netStatus" role="status"></output>
+        <fieldset id="netFields">
+          <button type="button" id="netLink" class="tb-btn"></button>
+          <div class="clock-row"><button type="button" id="netScan" class="tb-btn"></button><button type="button" id="netRead" class="tb-btn"></button></div>
+          <span id="netCount"></span><div id="netList"></div>
+          <label>SSID<input id="netName" maxlength="32" type="text" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+          <label><span id="netPwLabel"></span><input id="netPw" type="password" maxlength="63" autocomplete="new-password" spellcheck="false" autocapitalize="none"></label>
+          <div class="clock-row"><label><input type="checkbox" id="netShow"> <span id="netShowLabel"></span></label><button type="button" class="tb-btn" id="netJoin"></button></div>
+          <div id="netSuccess" aria-hidden="true"></div><div id="netSaved"></div>
+          <div class="clock-row"><button type="button" id="netAuto" class="tb-btn" disabled></button><button type="button" class="tb-btn" id="netForget"></button></div>
+        </fieldset>
+      </details>
     </section>
   </div>
 </main>
@@ -912,7 +954,7 @@ function selectSound(idx, autoPlay = false, force = false) {
     rawBuffer = null;
     document.getElementById('loadedFileName').textContent = 'Audio: Empty Slot (Drop WAV/MP3 or Apply Preset)';
   }
-  drawWaveform();
+  updateSpace();showClip();drawWaveform();
   syncSlotEditorUI();
 
   if (autoPlay) {
@@ -1209,6 +1251,28 @@ const trimEndEl   = document.getElementById('trimEnd');
 const pitchRateEl = document.getElementById('pitchRate');
 const gainLevelEl = document.getElementById('gainLevel');
 
+function clipPlan(){
+ const other=audioBytes(SOUND_LIST.filter((_,i)=>i!==currentIndex));
+ const frames=Math.max(0,Math.min(160000,Math.floor((WAV_LIMIT-other-44)/2)));
+ const max=frames/16000;
+ if(!rawBuffer)return {max};
+ const rate=Number(pitchRateEl.value), n=rawBuffer.length,sr=rawBuffer.sampleRate;
+ const start=Math.min(n-1,Math.floor(n*Number(trimStartEl.value)/100));
+ const end=Math.min(n,Math.max(start+1,Math.floor(n*Number(trimEndEl.value)/100)));
+ const length=Math.min(end-start,Math.floor(max*sr*rate));
+ const seconds=Math.min(max,length/sr/rate);
+ return {max,frames,start,length,seconds,rate,from:start/n,to:(start+length)/n,cut:start+length<n,limited:length<end-start};
+}
+function showClip(){
+ const c=clipPlan(),el=document.getElementById('clipInfo');
+ const sec=v=>v.toFixed(2)+msg('秒','s');
+ el.style.color=c.max?'#93e9cb':'#ff9988';
+ el.textContent=msg('保存可能 ','Available ')+sec(c.max)+(rawBuffer?
+  msg('  ｜  元音源 ','  ·  Original ')+sec(rawBuffer.duration)+msg('  ｜  保存範囲 ','  ·  Clip ')+sec(c.seconds):'');
+ document.getElementById('clipHint').textContent=!c.max?msg('他の音を短くすると空きができます。','Shorten another sound to free space.'):
+ c.limited?msg('緑の範囲を保存します。開始位置を動かして選んでください。','Only the green section will be saved. Move Trim Start to choose it.'):
+ msg('1音最大10秒。元の音源ファイルは変更しません。','Up to 10 seconds per sound. Your original file stays intact.');
+}
 function drawWaveform(playheadRatio = null) {
   wctx.fillStyle = "#0b0e14";
   wctx.fillRect(0, 0, waveCanvas.width, waveCanvas.height);
@@ -1223,11 +1287,11 @@ function drawWaveform(playheadRatio = null) {
   if (!rawBuffer) return;
 
   const data = rawBuffer.getChannelData(0);
-  const step = Math.max(1, Math.floor(data.length / waveCanvas.width));
+  const step = data.length/waveCanvas.width;
   const amp = (waveCanvas.height / 2) * 0.82;
-  const sPct = parseInt(trimStartEl.value) / 100;
-  const ePct = parseInt(trimEndEl.value) / 100;
-
+  const {from:sPct,to:ePct}=clipPlan();
+  wctx.fillStyle='rgba(30,216,145,.24)';
+  wctx.fillRect(waveCanvas.width*sPct,0,waveCanvas.width*(ePct-sPct),waveCanvas.height);
   wctx.fillStyle = "rgba(255, 50, 50, 0.18)";
   wctx.fillRect(0, 0, waveCanvas.width * sPct, waveCanvas.height);
   wctx.fillRect(waveCanvas.width * ePct, 0, waveCanvas.width * (1 - ePct), waveCanvas.height);
@@ -1237,8 +1301,8 @@ function drawWaveform(playheadRatio = null) {
   wctx.beginPath();
   for (let i = 0; i < waveCanvas.width; i++) {
     let min = 1.0, max = -1.0;
-    const base = i * step;
-    for (let j = 0; j < step; j++) {
+    const base = Math.floor(i * step);
+    for (let j = 0; j < step; j+=Math.max(1,Math.ceil(step/128))) {
       const val = data[base + j] || 0;
       if (val < min) min = val;
       if (val > max) max = val;
@@ -1349,9 +1413,11 @@ function updatePlayheadAndRender() {
 [trimStartEl, trimEndEl, pitchRateEl, gainLevelEl].forEach(el => {
   el.addEventListener('input', () => {
     if(rawBuffer)pending=true;
-    if (parseInt(trimStartEl.value) >= parseInt(trimEndEl.value)) {
-      trimStartEl.value = parseInt(trimEndEl.value) - 5;
+    if (+trimStartEl.value >= +trimEndEl.value) {
+      if(el===trimStartEl)trimEndEl.value=+trimStartEl.value+0.01;
+      else trimStartEl.value=+trimEndEl.value-0.01;
     }
+    showClip();
     document.getElementById('valStart').textContent = trimStartEl.value + '%';
     document.getElementById('valEnd').textContent = trimEndEl.value + '%';
     document.getElementById('valPitch').textContent = parseFloat(pitchRateEl.value).toFixed(2) + 'x';
@@ -1389,22 +1455,16 @@ function loadAudioFile(file) {
   document.getElementById('valEnd').textContent = '100%';
   document.getElementById('valPitch').textContent = '1.00x';
   document.getElementById('valGain').textContent = '100%';
-  drawWaveform();
+  showClip();drawWaveform();
   });
 }
 
 async function renderEditedBuffer(targetSR = null) {
   if (!rawBuffer) return null;
-  const sr = targetSR || rawBuffer.sampleRate || 16000;
-  const sRatio = parseInt(trimStartEl.value) / 100;
-  const eRatio = parseInt(trimEndEl.value) / 100;
-  const rate   = parseFloat(pitchRateEl.value);
-  const gain   = parseInt(gainLevelEl.value) / 100;
-
-  const startSample = Math.floor(rawBuffer.length * sRatio);
-  const endSample   = Math.floor(rawBuffer.length * eRatio);
-  const sliceLen    = Math.max(1, endSample - startSample);
-
+  const sr=targetSR||16000;
+  const {start:startSample,length:sliceLen,rate,cut,seconds,frames}=clipPlan();
+  if(!sliceLen){alert(msg('保存可能な空きがありません。','No space available.'));return null;}
+  const gain=Number(gainLevelEl.value)/100;
   const sliced = audioCtx.createBuffer(1, sliceLen, rawBuffer.sampleRate);
   const outCh  = sliced.getChannelData(0);
   const inCh0  = rawBuffer.getChannelData(0);
@@ -1415,14 +1475,19 @@ async function renderEditedBuffer(targetSR = null) {
     outCh[i] = Math.max(-0.95, Math.min(0.95, v * gain));
   }
 
-  const outLength = Math.max(1, Math.ceil((sliceLen / rawBuffer.sampleRate / rate) * sr));
+  const outLength = Math.max(1,Math.min(Math.floor(frames*sr/16000),Math.round(seconds*sr)));
   const offline = new OfflineAudioContext(1, outLength, sr);
   const src = offline.createBufferSource();
   src.buffer = sliced;
   src.playbackRate.value = rate;
   src.connect(offline.destination);
   src.start();
-  return await offline.startRendering();
+  const result=await offline.startRendering();
+  if(cut){
+    const a=result.getChannelData(0),fade=Math.min(Math.round(sr*.015),Math.floor(a.length/4));
+    for(let i=0;i<fade;i++)a[a.length-1-i]*=i/fade;
+  }
+  return result;
 }
 
 function encodeWAVBuffer(audioBuf) {
@@ -1638,10 +1703,9 @@ projectFileInput.onchange=e=>{
 document.getElementById('btnPreviewEdit').onclick = () => locked(async () => {
   if (!rawBuffer) return;
   if (audioCtx.state === 'suspended') audioCtx.resume();
-  const sRatio = parseInt(trimStartEl.value) / 100;
-  const eRatio = parseInt(trimEndEl.value) / 100;
-  const rate   = parseFloat(pitchRateEl.value);
-  const edited = await renderEditedBuffer();
+  const {from:sRatio,to:eRatio}=clipPlan();
+  const edited=await renderEditedBuffer();
+  if(!edited)return;
   stopSound();
   const src = audioCtx.createBufferSource();
   src.buffer = edited;
@@ -1672,6 +1736,7 @@ document.getElementById('btnApplyAudio').onclick = () => locked(async () => {
   if(!pending){triggerPlay();return;}
   const idx=currentIndex;
   const edited=await renderEditedBuffer();
+  if(!edited)return;
   pushUndo(idx);
   SOUND_LIST[idx].buffer=edited;
   SOUND_LIST[idx].clearedAudio=null;
@@ -1679,6 +1744,18 @@ document.getElementById('btnApplyAudio').onclick = () => locked(async () => {
 });
 
 function cLabel(v){return JSON.stringify(v.replace(/[\x00-\x1f\x7f]/g,' '));}
+const WAV_LIMIT=2700000;
+function audioBytes(items){
+ return items.reduce((total,{buffer:b})=>total+(b?44+2*Math.max(1,Math.round(b.length*16000/b.sampleRate)):0),0);
+}
+function updateSpace(){
+ const el=document.getElementById('audioSpace'),free=WAV_LIMIT-audioBytes(SOUND_LIST);
+ const seconds=(free<0?Math.ceil(-free/3200):Math.floor(free/3200))/10;
+ el.textContent=free<0?msg('容量超過 '+seconds+'秒',seconds+'s over limit'):msg('音源残り '+seconds+'秒',seconds+'s audio left');
+ el.style.color=free<0?'#ff9988':'#9ae8e4';
+ el.title=msg('WAV合計上限 ','WAV budget ')+WAV_LIMIT+' bytes';
+ return free;
+}
 document.getElementById('btnExportPack').onclick = () => {
   if(!ready())return;
   const activeList = SOUND_LIST.filter(item => !!item.buffer);
@@ -1687,6 +1764,10 @@ document.getElementById('btnExportPack').onclick = () => {
     return;
   }
 
+  if(updateSpace()<0){
+    alert(msg('音源の合計が上限を超えました。音を短くしてください。JSON保存は可能です。','Shorten audio before exporting. You can still save JSON.'));
+    return;
+  }
   let out = [
     `#pragma once`,
     `#include <Arduino.h>`,
@@ -1719,6 +1800,8 @@ document.getElementById('btnExportPack').onclick = () => {
     out.push(``);
   });
 
+  out.push('static constexpr size_t SB_WAV_BYTES = '+activeList.map((_,i)=>'sizeof(WAV_'+i+')').join(' + ')+';');
+  out.push('static_assert(SB_WAV_BYTES <= '+WAV_LIMIT+', "Sound pack too large: shorten audio in Web Studio");');
   out.push(`const SoundItem SOUND_LIST[] = {`);
   activeList.forEach((item, idx) => {
     const ms = item.animIntervalMs || 130;
@@ -1794,6 +1877,7 @@ function failSave(state='error'){
   showSave(state);
 }
 function changed(idx=currentIndex){
+  updateSpace();
   if(idx===-1)SOUND_LIST.forEach((_,i)=>dirty.add(i));
   else dirty.add(idx);
   if(failed)return;
@@ -1827,7 +1911,7 @@ function flushChanges(){
   }catch(e){writing=false;failSave()}
 }
 function replaceList(list){
-  SOUND_LIST=list;pending=false;undoStack.length=0;updateUndoButtons();
+  SOUND_LIST=list;updateSpace();pending=false;undoStack.length=0;updateUndoButtons();
   selectSound(0,false,true);
 }
 function openLocal(){
@@ -1852,10 +1936,6 @@ function openLocal(){
             if(!Number.isSafeInteger(n)||n<0)throw Error('revision');
             if(n){
               const restored=parseProject({version:'7.0',slots:slots.map(r=>r.result)});
-              const m=restored.find(it=>it.key==='m');
-              if(m && m.labelEN==='1UP / POWERUP' && m.labelJP==='POWER UP'){
-                m.labelEN='HEART BEAT';m.labelJP='DOKI-DOKI';
-              }
               replaceList(restored);
             }
             db=connection;revision=n;
@@ -1880,13 +1960,18 @@ window.addEventListener('beforeunload',e=>{
 });
 selectSound(0,false);
 updatePlayheadAndRender();
+updateSpace();
+document.getElementById("langToggle").addEventListener("click",()=>{updateSpace();showClip()});
 const startup=locked(async()=>{try{await openLocal()}catch(e){failSave()}});
 (()=>{
 const id=x=>document.getElementById(x),btn=id('sync');
 let state='idle',stamp='';
 const messages={
+ multi:['複数の候補があります。手動で選択してください。','Multiple ports. Select one manually.'],
  idle:['接続待ち','Ready to connect'],
  wait:['Soundboardの応答を確認中…','Waiting for Soundboard…'],
+ zone:['NTP時刻を維持。PCと時差が違います。実機のTab → Zで確認してください。','NTP time kept. UTC offsets differ. Check Tab → Z on the device.'],
+ ntp:['✓ NTP時刻を維持（USBでの上書きなし）','✓ Kept NTP time (USB override skipped)'],
  ok:['同期完了 · ','Synced · '],
  fail:['同期失敗。対応ファームウェアの起動とUSB接続を確認してください。','Sync failed. Check USB and start the USB clock firmware.'],
  cancel:['端末が選択されませんでした。','No device selected.'],
@@ -1898,59 +1983,232 @@ function render(){
  id('clockTitle').textContent=msg('PCの時刻 → 実機','PC time → Cardputer');
  id('clockHelp').textContent=msg('接続方法','How to connect');
  btn.textContent=msg('USBで時刻同期','Sync Clock via USB');
- id('clockHint').textContent=msg('PCのChromeでデータ通信対応のUSBケーブルを使い、Cardputer ADVのポートを選んでください。同期後は実機のTabで確認できます。このタブを開いている間は同じポートの再接続時に再同期を試みます。書き込みやシリアルモニターの使用前にタブを閉じてください。','In desktop Chrome, connect a USB data cable and select the Cardputer ADV port. Press Tab on the device to check the time. This tab retries when the same port reconnects. Close the tab before flashing or using a serial monitor.');
+ id('usbLabel').textContent=msg('起動・再接続時にUSB自動同期','Auto-sync USB on page load and reconnect');
+ id('clockHint').textContent=msg('PCのChromeで最初にUSBで時刻同期を押し、ポートを選択します。自動同期はこのページを開いた時とUSB再接続時に、許可済みの対象ポートが1つなら試行します。他のESP32機器は外してください。書き込み前にはこのタブを閉じてください。','Use desktop Chrome and select the port once with Sync Clock. Auto-sync checks for one permitted matching port on page load and USB reconnect. Disconnect other ESP32 devices. Close this tab before flashing.');
  show();say(state);
 }
 id('langToggle').addEventListener('click',render);
 render();
 setInterval(show,1000);
-let chosen=null,busy=false,successTimer;
-function clearSuccess(){
- clearTimeout(successTimer);
- successTimer=undefined;
+const auto=id('autoUsb'),serial=navigator.serial,key='sb79-usb-auto';
+let busy=false,queued=false,timerId,active=null,selected=null;
+try{auto.checked=localStorage.getItem(key)==='1'}catch{}
+function schedule(ms=450){
+ clearTimeout(timerId);
+ if(auto.checked)timerId=setTimeout(detect,ms);
 }
-async function sync(p){
- if(busy)return;busy=true;btn.disabled=true;
+function matches(p){
+ const info=p.getInfo();
+ return info.usbVendorId===0x303a && info.usbProductId===0x1001;
+}
+async function detect(){
+ if(!auto.checked)return;
+ if(busy){queued=true;return}
+ try{
+  const ports=(await serial.getPorts()).filter(matches);
+  if(!auto.checked||busy)return;
+  if(ports.length!==1){say(ports.length?'multi':'idle');return}
+  await sync(ports[0],true);
+ }catch{say('fail')}
+}
+async function sync(p,automatic=false){
+ if(busy)return;
+ busy=true;btn.disabled=true;active=p;
  let reader,writer,timer,opened=false;
  try{
-  clearSuccess();
   say('wait');
-  const started=performance.now();
   await p.open({baudRate:115200});opened=true;
   reader=p.readable.getReader();writer=p.writable.getWriter();
-  timer=setTimeout(()=>reader.cancel().catch(()=>{}),11000);
+  timer=setTimeout(()=>reader.cancel().catch(()=>{}),automatic?4000:12000);
   let buf='',sent=false;
   while(true){
    const {done,value}=await reader.read();if(done)throw Error();
-   buf=(buf+new TextDecoder().decode(value)).slice(-1024);
-   if(!sent&&buf.includes('SOUNDBOARD-79 READY')){
-    sent=true;buf='';
-    let d=new Date();
-    await writer.write(new TextEncoder().encode('SB79 '+d.getTime()+' '+(-d.getTimezoneOffset())+'\n'));
-   }else if(sent&&buf.includes('SB79 OK')){
-    chosen=p;
-    stamp=new Date().toTimeString().slice(0,8);
-    // Delay only the label. Release the serial port immediately.
-    const remaining=2000-(performance.now()-started);
-    if(remaining>0) successTimer=setTimeout(()=>say('ok'),remaining);
-    else say('ok');
-    break;
+   buf+=new TextDecoder().decode(value);
+   const lines=buf.split('\n');buf=lines.pop().slice(-1024);
+   for(const raw of lines){
+    const line=raw.trim();
+    if(line==='SOUNDBOARD-79 READY'){
+     if(automatic&&!auto.checked){say('idle');return}
+     const d=new Date();
+     await writer.write(new TextEncoder().encode('SB79 '+d.getTime()+' '+(-d.getTimezoneOffset())+'\n'));
+     sent=true;break;
+    }
+    if(sent&&line==='SB79 NTP ZONE'){selected=p;say('zone');return}
+    if(sent&&line==='SB79 NTP'){selected=p;say('ntp');return}
+    if(sent&&line==='SB79 OK'){
+     selected=p;stamp=new Date().toTimeString().slice(0,8);
+     say('ok');return;
+    }
    }
   }
  }catch{say('fail')}
- finally{clearTimeout(timer);reader?.releaseLock();writer?.releaseLock();if(opened)await p.close().catch(()=>{});busy=false;btn.disabled=false}
+ finally{
+  clearTimeout(timer);
+  try{reader?.releaseLock()}catch{}
+  try{writer?.releaseLock()}catch{}
+  if(opened)try{await p.close()}catch{}
+  active=null;busy=false;btn.disabled=false;
+  if(queued){queued=false;schedule()}
+ }
 }
-if(!globalThis.navigator?.serial){say('unsupported');btn.disabled=true}
+if(!serial){say('unsupported');btn.disabled=auto.disabled=true}
 else{
- btn.onclick=async()=>{btn.blur();try{const selected=await globalThis.navigator?.serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]});await sync(selected)}catch{clearSuccess();say('cancel')}};
- globalThis.navigator?.serial.addEventListener('connect',async e=>{
-  if(!chosen)return;const p=e.target,i=p.getInfo();
-  if(i.usbVendorId!==0x303a||i.usbProductId!==0x1001)return;
-  if(p!==chosen)return;
-  chosen=p;await sync(p)
+ auto.onchange=()=>{
+  try{localStorage.setItem(key,auto.checked?'1':'0')}catch{}
+  if(auto.checked)schedule(0);else{clearTimeout(timerId);queued=false}
+ };
+ btn.onclick=async()=>{
+  btn.blur();clearTimeout(timerId);
+  try{const p=await serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]});await sync(p)}
+  catch{say('cancel')}
+ };
+ serial.addEventListener('disconnect',e=>{
+  if(e.target===selected||e.target===active){selected=null;say('idle')}
  });
+ serial.addEventListener('connect',e=>{
+  if(matches(e.target))schedule();
+ });
+ schedule(100);
 }
-
+const panel=id('wifiPanel'),pw=id('netPw'),nameBox=id('netName'),netList=id('netList'),fields=id('netFields');
+let linked=false,port=null,enabled=null,saved='',notice='',aps=[];
+function mark(){
+ for(const button of netList.children)button.setAttribute('aria-pressed',String(button.value===nameBox.value));
+}
+function drawNetworks(){
+ netList.replaceChildren();
+ id('netCount').textContent=msg('周囲のWi-Fi','Nearby Wi-Fi')+' · '+aps.length;
+ if(!aps.length){
+   netList.textContent=msg('「Wi-Fiを検索」で実機の周囲を調べます。','Scan for networks near your Cardputer.');
+   return;
+ }
+ for(const ap of aps){
+   const row=document.createElement('button');
+   row.type='button';row.value=ap;row.textContent=ap;
+   row.onclick=()=>{if(nameBox.value!==ap)clearPw();nameBox.value=ap;mark();pw.focus()};
+   netList.appendChild(row);
+ }
+ mark();
+}
+const notes={
+ LINKED:['実機を確認しました。次は「② Wi-Fiを検索」を押してください。','Device verified. Next, click “② Scan Wi-Fi”.'],
+ PARTIAL:['検索結果の一部を受信しました。必要なら再検索してください。','Partial results. Scan again if needed.'],
+ SELECT:['実機のUSBポートを選択してください。','Choose the Cardputer USB port.'],
+ WAIT:['実機の応答を確認中…','Checking firmware…'],
+ SCAN:['周囲のWi-Fiを検索中…','Scanning nearby networks…'],
+ FOUND:['一覧から選択するか、SSIDを入力してください。','Choose a network or enter its SSID.'],
+ EMPTY:['見つかりません。SSIDを手入力できます。','No networks found. Type the SSID manually.'],
+ CONNECTING:['接続を確認中… 最大30秒','Connecting… up to 30 seconds'],
+ JOINED:['✓ Wi-Fi接続成功・設定保存済み。時刻の同期結果は実機で確認できます。','✓ Wi-Fi connected and saved. Check clock sync on the device.'],
+ BUSY:['実機の入力・再生・検索が終わってから再試行してください。','Finish setup, playback or scanning on the device and retry.'],
+ OLD:['実機 v7.9j.7 が必要です。ポートと起動状態も確認してください。','Requires firmware v7.9j.7. Check the port and device.'],
+ INVALID:['SSIDは1〜32バイト、パスワードは半角英数記号8〜63文字です。','Use a 1–32 byte SSID and 8–63 printable ASCII password characters.'],
+ MISSING:['SSIDが見つかりません。2.4 GHzを確認してください。','Network not found. Check 2.4 GHz coverage.'],
+ AUTH:['接続失敗。パスワードとルーターを確認してください。','Connection failed. Check password and router.'],
+ TIMEOUT:['接続がタイムアウトしました。パスワードと電波状況を確認してください。','Connection timed out. Check password and signal.'],
+ SAVEERR:['本体への保存または削除に失敗しました。','Device storage operation failed.'],
+ SCANERR:['検索失敗。もう一度お試しください。','Scan failed. Please retry.'],
+ FAIL:['USB接続を確認し、シリアルモニターを閉じてください。','Check USB and close the serial monitor.'],
+ CANCEL:['ポート選択をキャンセルしました。','Port selection cancelled.'],
+ OK:['実機の設定を確認しました。','Device settings updated.'],
+ FORGOT:['実機のWi-Fi登録を解除しました。','Saved network removed.'],
+ NOSERIAL:['PC版Chromeで開いてください。','Open in desktop Chrome.']
+};
+function tell(k){notice=k;id('netStatus').setAttribute('data-ok',k==='JOINED'||k==='LINKED'?'yes':'no');id('netSuccess').textContent=k==='JOINED'?msg('✓ Wi-Fi接続成功・設定保存済み','✓ Wi-Fi connected and settings saved')+(saved?'  '+saved:''):'';id('netStatus').textContent=k?msg(...notes[k]):''}
+function netRender(){
+ panel.querySelector('summary').textContent=msg('Wi-Fi設定 · USB経由','Wi-Fi setup via USB');
+ id('netHelp').textContent=linked?msg('実機の周囲にある2.4 GHzのWi-Fiを検索します。SSIDの手入力もできます。','Scan for 2.4 GHz networks near your Cardputer, or type the SSID.'):msg('USBケーブルで実機をつなぎます。最初にブラウザが表示する一覧で、CardputerのUSBポートを選び「接続」を押してください。Wi-Fiの一覧は手順②で表示されます。','Plug in your Cardputer via USB. In the browser dialog, select its USB serial port and click Connect. Wi-Fi names appear in step ②.');
+ id('netLink').textContent=linked?msg('✓ USB実機を確認済み','✓ USB device verified'):msg('① USBで実機を接続','① Connect Cardputer via USB');
+ id('netLink').disabled=linked;
+ id('netScan').textContent=msg('② Wi-Fiを検索','② Scan Wi-Fi');
+ for(const k of ['netScan','netRead','netJoin','netForget'])id(k).disabled=!linked;
+ id('netRead').textContent=msg('設定を取得','Read settings');
+ id('netPwLabel').textContent=msg('パスワード','Password');
+ id('netShowLabel').textContent=msg('表示','Show');
+ id('netJoin').textContent=msg('接続して保存','Connect & save');
+ id('netForget').textContent=msg('登録解除','Forget Wi-Fi');
+ id('netAuto').disabled=!linked||enabled===null;
+ id('netAuto').textContent=msg('自動同期 ','Auto-sync ')+(enabled===null?'—':enabled?'ON':'OFF');
+ id('netSaved').textContent=enabled===null?msg('設定取得後に自動同期を変更できます。','Read settings to change Wi-Fi auto-sync.'):msg('登録先  ','Saved  ')+(saved||msg('なし','None'));
+ drawNetworks();
+ tell(notice);
+}
+const enc=new TextEncoder();
+const hex=s=>Array.from(enc.encode(s),b=>b.toString(16).padStart(2,'0')).join('');
+const decode=h=>new TextDecoder().decode(Uint8Array.from(h.match(/../g)||[],v=>parseInt(v,16)));
+function clearPw(){pw.value='';pw.type='password';id('netShow').checked=false}
+function resetNet(){linked=false;port=null;enabled=null;saved='';netList.replaceChildren();aps=[];clearPw();netRender()}
+async function runNet(action){
+ if(busy){tell('BUSY');return}
+ if(!linked&&action!=='LINK'){tell('SELECT');return}
+ const name=nameBox.value;
+ if(action==='JOIN'&&(!name||enc.encode(name).length>32||/[\x00-\x1f\x7f]/.test(name)||!/^[\x20-\x7e]{8,63}$/.test(pw.value))){tell('INVALID');return}
+ if(action==='FORGET'&&!confirm(msg('実機のWi-Fi登録を解除しますか？','Forget the network stored on the Cardputer?')))return;
+ busy=true;fields.disabled=true;btn.disabled=true;clearTimeout(timerId);
+ let p,reader,writer,timer,opened=false,stage=0;
+ try{
+  if(!port){tell('SELECT');port=await serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]})}
+  p=port;active=p;tell('WAIT');
+  await p.open({baudRate:115200});opened=true;
+  reader=p.readable.getReader();writer=p.writable.getWriter();
+  const limit=ms=>{clearTimeout(timer);timer=setTimeout(()=>reader.cancel().catch(()=>{}),ms)};
+  limit(5500);
+  let buf='';const decoder=new TextDecoder();
+  const send=s=>writer.write(enc.encode('SBW1 '+s+'\n'));
+  while(true){
+   const {value,done}=await reader.read();if(done)throw Error();
+   buf+=decoder.decode(value,{stream:true});
+   const rows=buf.split('\n');buf=rows.pop().slice(-512);
+   for(const raw of rows){
+    const line=raw.trim();
+    if(!stage&&line==='SOUNDBOARD-79 READY'){stage=1;await send('HELLO');continue}
+    if(stage===1&&line==='SBW1 SOUNDBOARD 1'){
+     stage=2;limit(action==='JOIN'?38000:action==='SCAN'?17000:4500);
+     if(action==='SCAN'){aps=[];drawNetworks();tell('SCAN')}
+     if(action==='JOIN'){
+      if(!pw.value){tell('INVALID');return}
+      const cmd='JOIN '+hex(name)+' '+hex(pw.value);clearPw();await send(cmd);
+     }else await send(action==='LINK'?'STATUS':action);
+     continue;
+    }
+    if(stage!==2||!line.startsWith('SBW1 '))continue;
+    const r=line.slice(5);
+    if(/^AP [0-9A-F]{2,64}$/i.test(r)){if(aps.length<20)aps.push(decode(r.slice(3)));drawNetworks();continue}
+    const st=r.match(/^STATE ([01]) (-|[0-9A-F]{2,64})$/);
+    if(st){enabled=st[1]==='1';saved=st[2]==='-'?'':decode(st[2]);netRender();continue}
+    if(r==='CONNECTING'){tell(r);continue}
+    if(r==='OK'&&action==='SCAN'){
+     drawNetworks();tell(aps.length?'FOUND':'EMPTY');return;
+    }
+    if(r==='OK'&&action==='LINK'){linked=true;netRender();tell('LINKED');return}
+    if(r==='OK'&&action==='FORGET'){clearPw();nameBox.value='';mark();tell('FORGOT');return}
+    if(r==='OK'&&action==='STATUS'&&!nameBox.value){nameBox.value=saved;mark();}
+    if(Object.hasOwn(notes,r)){tell(r);return}
+   }
+  }
+ }catch(e){if(action==='SCAN'&&stage===2&&aps.length){tell('PARTIAL');return}resetNet();tell(e.name==='NotFoundError'?'CANCEL':reader&&stage<2?'OLD':'FAIL')}
+ finally{
+  clearTimeout(timer);try{reader?.releaseLock()}catch{}try{writer?.releaseLock()}catch{}
+  if(opened)try{await p.close()}catch{}
+  active=null;busy=false;fields.disabled=false;btn.disabled=false;
+  if(queued){queued=false;schedule()}
+ }
+}
+panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.target===pw&&e.key==='Enter'){e.preventDefault();if(!e.repeat)runNet('JOIN')}});
+panel.addEventListener('toggle',()=>{if(!panel.open)clearPw()});
+window.addEventListener('pagehide',clearPw);
+id('netShow').onchange=e=>pw.type=e.target.checked?'text':'password';
+nameBox.oninput=mark;
+id('netLink').onclick=()=>runNet('LINK');
+id('netScan').onclick=()=>runNet('SCAN');
+id('netJoin').onclick=()=>runNet('JOIN');
+id('netRead').onclick=()=>runNet('STATUS');
+id('netAuto').onclick=()=>runNet(enabled?'AUTO 0':'AUTO 1');
+id('netForget').onclick=()=>runNet('FORGET');
+id('langToggle').addEventListener('click',netRender);
+netRender();
+if(!serial){fields.disabled=true;tell('NOSERIAL')}
+else serial.addEventListener('disconnect',e=>{if(e.target===port){resetNet();tell('FAIL')}});
 })();
 </script>
 </body>

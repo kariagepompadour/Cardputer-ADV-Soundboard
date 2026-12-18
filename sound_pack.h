@@ -95715,3 +95715,5 @@ const SoundItem SOUND_LIST[] = {
   {"HEART BEAT", "DOKI-DOKI", 'm', 100, WAV_35, WAV_35_LEN, SPRITE_35_IDLE, SPRITE_35_PLAY},
 };
 static constexpr int TOTAL_SOUNDS = sizeof(SOUND_LIST) / sizeof(SOUND_LIST[0]);
+static constexpr size_t SB_WAV_BYTES = sizeof(WAV_0) + sizeof(WAV_1) + sizeof(WAV_2) + sizeof(WAV_3) + sizeof(WAV_4) + sizeof(WAV_5) + sizeof(WAV_6) + sizeof(WAV_7) + sizeof(WAV_8) + sizeof(WAV_9) + sizeof(WAV_10) + sizeof(WAV_11) + sizeof(WAV_12) + sizeof(WAV_13) + sizeof(WAV_14) + sizeof(WAV_15) + sizeof(WAV_16) + sizeof(WAV_17) + sizeof(WAV_18) + sizeof(WAV_19) + sizeof(WAV_20) + sizeof(WAV_21) + sizeof(WAV_22) + sizeof(WAV_23) + sizeof(WAV_24) + sizeof(WAV_25) + sizeof(WAV_26) + sizeof(WAV_27) + sizeof(WAV_28) + sizeof(WAV_29) + sizeof(WAV_30) + sizeof(WAV_31) + sizeof(WAV_32) + sizeof(WAV_33) + sizeof(WAV_34) + sizeof(WAV_35);
+static_assert(SB_WAV_BYTES <= 2700000, "Sound pack too large: shorten audio in Web Studio");

@@ -1,4 +1,3 @@
-#define SB_USB_ONLY
 #ifndef SB_USB_ONLY
 #include <WiFi.h>
 #endif
@@ -9,7 +8,7 @@
 #include "opening.h"
 
 // ==========================================
-// Cardputer ADV Soundboard (v7.9i.4)
+// Cardputer ADV Soundboard (v7.9j.7)
 // ==========================================
 static constexpr int SCREEN_W   = 240;
 static constexpr int SCREEN_H   = 135;
@@ -197,6 +196,10 @@ void renderUI() {
 
   if (overview) {
     drawOverview();
+    if(codeProgress<2){
+      canvas.fillRect(164,0,37,16,0x2104);
+      canvas.setCursor(176,6);canvas.setTextColor(TFT_CYAN);canvas.print("TAB");
+    }
     if(codeProgress>=2){
       canvas.fillRect(171,0,69,16,0x2104);
       canvas.setCursor(175,5); canvas.setTextColor(TFT_YELLOW);
@@ -219,7 +222,7 @@ void renderUI() {
   canvas.printf("Fn+-:%s  ESC:%s", langJP ? "JP" : "EN", langJP ? "ICHIRAN" : "GRID");
 
   canvas.setCursor(172, 28);
-  canvas.printf("TAB %d/%d", currentIndex + 1, TOTAL_SOUNDS);
+  canvas.setCursor(158,34);canvas.print("TAB: CLOCK");
 
   drawSprite16(canvas, item, SCREEN_W / 2, 68, isPlaying, frame);
 
@@ -240,7 +243,7 @@ void renderUI() {
 enum class BootStage { WaitIdle, Title, WaitRelease, Ready };
 BootStage bootStage = BootStage::WaitIdle;
 
-static constexpr char FW_VERSION[] = "7.9i.4";
+static constexpr char FW_VERSION[] = "7.9j.7";
 static constexpr int ART_HEIGHT = 124;
 void showOpening() {
   static_assert(sizeof(openingPixels)/sizeof(openingPixels[0]) == SCREEN_W*ART_HEIGHT, "Opening size");
@@ -314,7 +317,7 @@ void setup() {
 void loop() {
   M5Cardputer.update();
   Reels::usbClock(millis());
-  Reels::tick(millis());
+  if(!Reels::fever) Reels::tick(millis());
 
   const bool changed = M5Cardputer.Keyboard.isChange();
   const bool pressed = M5Cardputer.Keyboard.isPressed() != 0;

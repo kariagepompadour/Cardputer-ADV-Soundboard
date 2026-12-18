@@ -2,7 +2,7 @@
 
 [English](README.md) · [日本語](README_JA.md)　 |　 [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) · [GitHub Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases)
 
-**Web Studio v7.9h-M · Firmware v7.9i.4 · USB edition · Development preview**
+**Web Studio v7.9j.7 · Firmware v7.9j.7 · Wi-Fi + USB edition · Development preview**
 
 <a href="./poster.png"><img src="./poster.png" align="right" width="34%" alt="Cardputer ADV Soundboard overview"></a>
 
@@ -24,11 +24,30 @@ No SD card or Wi-Fi required. Leave the time unset and the soundboard stays on s
 
 ### Sync from your computer
 
-1. Start v7.9i.4 on your Cardputer ADV. Connect a USB data cable and close any serial monitor.
+1. Start v7.9j.7 on your Cardputer ADV. Connect a USB data cable and close any serial monitor.
 2. Open [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) in desktop Chrome. Check the date, time and time zone in the **PC time → Cardputer** panel directly below the simulator.
 3. Click **Sync Clock via USB** and select the device port. When you see **Synced**, press **Tab** on the Cardputer to check the time.
 
-Sync sends the computer’s date, time and current UTC offset. Your sounds and artwork stay intact. Unplugging is fine while the device stays powered. **Set the time again after restarting.** The open tab attempts to resync when the same port reconnects. Charging alone won’t set the clock. Close the tab before flashing.
+USB sets the PC time and saves a changed UTC offset. Enable **Auto-sync USB on page load and reconnect** to try again with exactly one permitted matching port. Disconnect other ESP32 boards. Close the tab before flashing. Use the button if permission expires or a reboot does not reconnect USB. Charging alone cannot set the time.
+
+### Configure Wi-Fi in Web Studio over USB
+
+1. Use firmware v7.9j.7 and Web Studio v7.9j.7. Return to the grid, connect a trusted PC with a USB data cable and close the serial monitor.
+2. In desktop Chrome open the included `index.html`. Expand **Wi-Fi setup via USB** under the clock, click **① Connect Cardputer via USB** and select its USB port. Once verified, click **② Scan Wi-Fi**. The Cardputer scans for 2.4 GHz networks.
+3. Choose a network or type its SSID (1–32 UTF-8 bytes). Enter the password (8–63 printable ASCII characters) and click **Connect & save**. Credentials are stored on the device after obtaining an IP. Check clock sync separately on the device.
+4. **Read settings** displays the saved SSID and Wi-Fi auto-sync state. Toggle **Auto-sync** or use **Forget Wi-Fi**. The USB auto-sync checkbox is independent.
+
+Studio never reads back passwords or writes them to browser storage or JSON. USB messages are not encrypted. Use trusted hardware and pages and decline password-manager prompts as needed.
+
+### Wi-Fi on startup
+
+Press **Tab** (again if the clock opens). Check **Z** for your UTC offset. Use **W** to scan up to 20 network names. Use Up/Down and Enter to select, R to rescan or M to type a 2.4 GHz SSID and confirm with Enter. Press Del to erase one character or hold Fn to reveal the password. Then type the password (8–63 printable ASCII characters) and press Enter. The top-left key cancels. Credentials are saved to NVS after obtaining an IP. Wait for **NTP synced**, then press Enter.
+
+**N** toggles automatic Wi-Fi (default on), **R** retries, **X** forgets credentials. Treat NVS and backups as unencrypted. Forgetting is not a secure erase. Wipe flash before transferring ownership.
+
+Power loss clears the clock. With Wi-Fi auto-sync enabled, saved Wi-Fi starts after about 4.5 seconds even if USB has supplied the time. USB time survives Wi-Fi or NTP failure. Getting an IP alone never changes the clock. Successful NTP sync protects time and offset against USB updates until a sync failure or disabling Wi-Fi auto-sync. The radio turns off after sync. Resync runs every six hours. With no time, failures retry after 5, 15, 60 and then 360 minutes. Manual time pauses automatic Wi-Fi for this session. The clock stays hidden until time is set.
+
+Automatic sync resumes after an interrupted scan or failed network trial once you leave setup. If NTP time is protected and the PC offset differs, Studio displays a warning. Check **Z** in the device settings. After three idle minutes, settings discard unfinished input and return to the clock or grid, except during setup attempts or on save errors.
 
 ### Set it on the device
 
@@ -65,31 +84,42 @@ Tab and Esc play the same soft cue as the cursor when they change screens. Autom
 
 ### Use a prebuilt image
 
-- When **v7.9i.4 USB** is available in [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases), download `Soundboard-v7.9i.4-USB.merged.bin` and `SHA256SUMS.txt` to the same folder. On macOS run `shasum -a 256 -c SHA256SUMS.txt` there and check for `OK`.
+- When **v7.9j.7 WiFi-USB** is available in [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases), download `Soundboard-v7.9j.7-WiFi-USB.merged.bin` and `SHA256SUMS.txt` to the same folder. On macOS run `shasum -a 256 -c SHA256SUMS.txt` there and check for `OK`.
 - In M5Burner, search for `Cardputer ADV Soundboard Studio`. Check the device and version before selecting **Burn**. The clock is absent from v7.8.
-- To keep M5Launcher, prefer a new slot through its WebUI. Allow about 2.82 MiB for the app plus alignment space. Stop if prompted to move or delete other apps or if space is insufficient. Installation through Launcher is unverified for v7.9i.4.
+- To keep M5Launcher, prefer a new slot through its WebUI. Allow about 3.37 MiB for the app plus alignment space. Stop if prompted to move or delete other apps or if space is insufficient. Installation through Launcher is unverified for v7.9j.7.
 
 ### Build in Arduino IDE
 
-**Choose Huge APP under Tools → Partition Scheme.** The default partition is too small for the 36 sounds and causes `text section exceeds available space in board`.
+**Choose Partition Scheme → Custom** with the included partitions.csv. Huge APP is too small.
 
-Keep these four files directly inside `Cardputer-ADV-Soundboard/`. Install the M5Stack board package and the `M5Cardputer` library, then open the sketch.
+Keep these five files directly inside `Cardputer-ADV-Soundboard/`. Install the M5Stack board package and the `M5Cardputer` library, then open the sketch.
 
 | File | Purpose |
 |---|---|
 | `Cardputer-ADV-Soundboard.ino` | Main sketch, controls and playback |
 | `reels.h` | Reel Clock, settings and USB sync |
 | `opening.h` | Startup artwork |
+| `partitions.csv` | Required partition layout |
 | `sound_pack.h` | 36 sounds, sprites and animation timing |
 
-| Arduino IDE | v7.9i.4 USB |
+| Arduino IDE | v7.9j.7 WiFi-USB |
 |---|---|
 | Board | `M5Cardputer` |
 | Flash Size | `4MB (32Mb)` |
-| **Partition Scheme** | **`Huge APP (3MB No OTA/1MB SPIFFS)`** |
+| **Partition Scheme** | **`Custom`** |
 | USB CDC On Boot | Enabled |
+| USB Mode | Hardware CDC and JTAG |
+| M5Cardputer / M5Unified / M5GFX | 1.1.1 / 0.3.1 / 0.3.1 |
 
-The M5Stack ESP32 3.3.10 build used 2,956,507 of 3,145,728 bytes. Longer clips may exceed this limit. Check the settings and choose **Upload** for direct installation.
+**Before flashing** Back up first. Directly flashing the merged image clears the launcher, Wi-Fi credentials, UTC offset and automatic display/sync preferences.
+
+**Web Studio v7.9j.7** Clip length is capped at 10 seconds or the space available after replacing the current sound, whichever is shorter. Adjust start and speed, preview the green section and save to the slot. Cut ends fade out over up to 15 ms. Source files and existing JSON files stay intact.
+
+**Sound budget** The included Studio allows 2,700,000 WAV bytes (about 84.3 seconds across 36 slots, 12.8 seconds beyond stock). Save JSON and shorten clips if over budget. Regenerate older headers in this version to enable the guard. Other changes also affect size. Before flashing, export the compiled binary and check the app-only .ino.bin is at most 4,063,232 bytes.
+
+**Input and sync** On the device, backtick and tilde are reserved for Esc and cannot be entered in the SSID or password. USB waits 4 seconds in auto mode or 12 seconds in manual mode. Close Studio before flashing.
+
+App binary 3,534,288 bytes. The actual partition limit is 4,063,232 bytes despite the 16 MB reported by Custom. M5Stack ESP32 3.3.10.
 
 ## Make your own sounds and sprites
 
