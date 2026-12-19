@@ -2,17 +2,30 @@
 
 [English](README.md) · [日本語](README_JA.md)　 |　 [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) · [GitHub Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases)
 
-**Web Studio v7.9j.7 · Firmware v7.9j.7 · Wi-Fi + USB edition · Development preview**
 
-<a href="./poster.png"><img src="./poster.png" align="right" width="34%" alt="Cardputer ADV Soundboard overview"></a>
+
+| **Web Studio v8.0.3 · Firmware v8.0.3 · Wi-Fi + USB edition · Development preview** | <a href="./poster.png"><img src="./poster.png" width="240" alt="Cardputer ADV Soundboard overview"></a> |
+|:---|:---:|
+
+## What's new in v8.0.3
+
+The Web Studio reels work without USB. Match the local date, time and UTC offset on both devices to see the same reel positions. Clock drift and rendering can affect timing. Edited artwork appears in the browser. Export the pack and rebuild to update the hardware.
+
+Try your luck is a browser demo. Browser sound and the device chime default to OFF independently. Press **F** in clock settings to toggle the device fanfare. When enabled, it also plays at midnight.
+
+**Three Wi-Fi locations** — Press **1 / 2 / 3** in device settings to choose a slot, **W** to configure it and **X** to delete just that slot. In Studio, connect first and choose **LOCATION**. An existing network occupies slot 1 if NVS is preserved. Auto-sync tries visible saved networks, preferring the last NTP success. It tries another candidate if Wi-Fi or NTP fails. The auto-sync switch applies to all slots.
+
+If visible networks fail, other saved networks are tried too. Damaged slots are skipped. Silent slots retain artwork and key assignments. Re-export any older headers with fewer than 36 slots using this Studio.
+
+In Clock Settings press **R Connect & Sync** to try saved networks automatically, or **1–3 then Enter** to try only that slot. Wi-Fi turns off after sync.
 
 ## Play it. Leave it. Watch it.
 
 Turn your M5Stack Cardputer ADV into a pocket soundboard with 36 sounds and animated 16×16 pixel characters. Make a dog bark, set off a siren or draw a two-frame animation for a sound you recorded yourself.
 
-**Set it on your desk when you’re done.** Once you’ve set the time, the silent Reel Clock appears after 30 seconds of inactivity with playback stopped. The same characters you just played tumble down three reels as the seconds tick by.
+**Set it on your desk when you’re done.** Once you’ve set the time, the Reel Clock appears after 30 seconds of inactivity with playback stopped. The same characters you just played tumble down three reels as the seconds tick by.
 
-When three match, the background changes color and all three characters animate in sync. Look for **MATCH!** between hours, **TRIPLE!** on the hour and **JACKPOT!** at noon.
+When three match, the background changes color and all three characters animate in sync. Look for **MATCH!** between hours, analog dials on the hour (usually **TRIPLE!**) and **JACKPOT!** at noon.
 
 No SD card or Wi-Fi required. Leave the time unset and the soundboard stays on screen.
 
@@ -24,7 +37,7 @@ No SD card or Wi-Fi required. Leave the time unset and the soundboard stays on s
 
 ### Sync from your computer
 
-1. Start v7.9j.7 on your Cardputer ADV. Connect a USB data cable and close any serial monitor.
+1. Start v8.0.3 on your Cardputer ADV. Connect a USB data cable and close any serial monitor.
 2. Open [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) in desktop Chrome. Check the date, time and time zone in the **PC time → Cardputer** panel directly below the simulator.
 3. Click **Sync Clock via USB** and select the device port. When you see **Synced**, press **Tab** on the Cardputer to check the time.
 
@@ -32,7 +45,7 @@ USB sets the PC time and saves a changed UTC offset. Enable **Auto-sync USB on p
 
 ### Configure Wi-Fi in Web Studio over USB
 
-1. Use firmware v7.9j.7 and Web Studio v7.9j.7. Return to the grid, connect a trusted PC with a USB data cable and close the serial monitor.
+1. Use firmware v8.0.3 and Web Studio v8.0.3. Return to the grid, connect a trusted PC with a USB data cable and close the serial monitor.
 2. In desktop Chrome open the included `index.html`. Expand **Wi-Fi setup via USB** under the clock, click **① Connect Cardputer via USB** and select its USB port. Once verified, click **② Scan Wi-Fi**. The Cardputer scans for 2.4 GHz networks.
 3. Choose a network or type its SSID (1–32 UTF-8 bytes). Enter the password (8–63 printable ASCII characters) and click **Connect & save**. Credentials are stored on the device after obtaining an IP. Check clock sync separately on the device.
 4. **Read settings** displays the saved SSID and Wi-Fi auto-sync state. Toggle **Auto-sync** or use **Forget Wi-Fi**. The USB auto-sync checkbox is independent.
@@ -84,9 +97,9 @@ Tab and Esc play the same soft cue as the cursor when they change screens. Autom
 
 ### Use a prebuilt image
 
-- When **v7.9j.7 WiFi-USB** is available in [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases), download `Soundboard-v7.9j.7-WiFi-USB.merged.bin` and `SHA256SUMS.txt` to the same folder. On macOS run `shasum -a 256 -c SHA256SUMS.txt` there and check for `OK`.
+- When **v8.0.3 WiFi-USB** is available in [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases), download `Soundboard-v8.0.3-WiFi-USB.merged.bin` and `SHA256SUMS.txt` to the same folder. On macOS run `shasum -a 256 -c SHA256SUMS.txt` there and check for `OK`.
 - In M5Burner, search for `Cardputer ADV Soundboard Studio`. Check the device and version before selecting **Burn**. The clock is absent from v7.8.
-- To keep M5Launcher, prefer a new slot through its WebUI. Allow about 3.37 MiB for the app plus alignment space. Stop if prompted to move or delete other apps or if space is insufficient. Installation through Launcher is unverified for v7.9j.7.
+- To keep M5Launcher, prefer a new slot through its WebUI. Allow about 3.38 MiB for the app plus alignment space. Stop if prompted to move or delete other apps or if space is insufficient. Installation through Launcher is unverified for v8.0.3.
 
 ### Build in Arduino IDE
 
@@ -102,7 +115,7 @@ Keep these five files directly inside `Cardputer-ADV-Soundboard/`. Install the M
 | `partitions.csv` | Required partition layout |
 | `sound_pack.h` | 36 sounds, sprites and animation timing |
 
-| Arduino IDE | v7.9j.7 WiFi-USB |
+| Arduino IDE | v8.0.3 WiFi-USB |
 |---|---|
 | Board | `M5Cardputer` |
 | Flash Size | `4MB (32Mb)` |
@@ -113,13 +126,13 @@ Keep these five files directly inside `Cardputer-ADV-Soundboard/`. Install the M
 
 **Before flashing** Back up first. Directly flashing the merged image clears the launcher, Wi-Fi credentials, UTC offset and automatic display/sync preferences.
 
-**Web Studio v7.9j.7** Clip length is capped at 10 seconds or the space available after replacing the current sound, whichever is shorter. Adjust start and speed, preview the green section and save to the slot. Cut ends fade out over up to 15 ms. Source files and existing JSON files stay intact.
+**Web Studio v8.0.3** Clip length is capped at 10 seconds or the space available after replacing the current sound, whichever is shorter. Adjust start and speed, preview the green section and save to the slot. Cut ends fade out over up to 15 ms. Source files and existing JSON files stay intact.
 
 **Sound budget** The included Studio allows 2,700,000 WAV bytes (about 84.3 seconds across 36 slots, 12.8 seconds beyond stock). Save JSON and shorten clips if over budget. Regenerate older headers in this version to enable the guard. Other changes also affect size. Before flashing, export the compiled binary and check the app-only .ino.bin is at most 4,063,232 bytes.
 
 **Input and sync** On the device, backtick and tilde are reserved for Esc and cannot be entered in the SSID or password. USB waits 4 seconds in auto mode or 12 seconds in manual mode. Close Studio before flashing.
 
-App binary 3,534,288 bytes. The actual partition limit is 4,063,232 bytes despite the 16 MB reported by Custom. M5Stack ESP32 3.3.10.
+App binary 3,541,776 bytes. The actual partition limit is 4,063,232 bytes despite the 16 MB reported by Custom. M5Stack ESP32 3.3.10.
 
 ## Make your own sounds and sprites
 
@@ -140,4 +153,4 @@ Use **Sketch → Export Compiled Binary** in Arduino IDE. The merged file ends i
 
 ## License
 
-[MIT](LICENCE) · KARIAGEPOMPADOUR
+[MIT](LICENCE) · Kariage POMPADOUR Entertainment Corporation

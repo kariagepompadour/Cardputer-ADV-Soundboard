@@ -5,10 +5,11 @@
 #include <esp_sntp.h>
 #include <M5Cardputer.h>
 #include "sound_pack.h"
+static_assert(TOTAL_SOUNDS==36,"Export all 36 slots with Studio v8.0.3 or later");
 #include "opening.h"
 
 // ==========================================
-// Cardputer ADV Soundboard (v7.9j.7)
+// Cardputer ADV Soundboard (v8.0.3)
 // ==========================================
 static constexpr int SCREEN_W   = 240;
 static constexpr int SCREEN_H   = 135;
@@ -159,8 +160,7 @@ void triggerPlay() {
 
   if (item.wavData != nullptr && item.wavLen > 0) {
     M5Cardputer.Speaker.playWav(item.wavData, item.wavLen);
-  } else {
-    M5Cardputer.Speaker.tone(300, 120);
+
   }
 }
 
@@ -243,7 +243,7 @@ void renderUI() {
 enum class BootStage { WaitIdle, Title, WaitRelease, Ready };
 BootStage bootStage = BootStage::WaitIdle;
 
-static constexpr char FW_VERSION[] = "7.9j.7";
+static constexpr char FW_VERSION[] = "8.0.3";
 static constexpr int ART_HEIGHT = 124;
 void showOpening() {
   static_assert(sizeof(openingPixels)/sizeof(openingPixels[0]) == SCREEN_W*ART_HEIGHT, "Opening size");

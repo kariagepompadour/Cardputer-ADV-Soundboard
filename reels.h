@@ -7,6 +7,9 @@ Page page=Board;
 String input,ssid,pass,proposed;
 int offset=540,editing=540;
 bool failed=false,enabled=true,autoNet=true,blocked=false,invalid=false,online=false,manual=false;
+bool picked=false,singleAttempt=false;
+bool priorityWarning=false,clockSound=false;
+unsigned damaged=0;
 bool saveError=false,ntp=false,ntpFailed=false,testing=false;
 uint32_t attempt=0,paint=0;
 int failures=0;
@@ -15,9 +18,10 @@ volatile bool notified=false;
 bool bootPending=false;
 const char *wifiError="Wi-Fi failed";
 uint32_t savedAttempt=0;
+bool discovering=false;
 bool savedBoot=false,ntpProtected=false,fever=false;
 void resumeInterrupted(){
-  if(online && !testing && autoNet && !manual && ssid.length()){
+  if((online||discovering) && !testing && autoNet && !manual && ssid.length()){
     bootPending=true;attempt=millis();
   }
 }
@@ -29,21 +33,45 @@ bool store(const char *name,int v){
 }
 #ifndef SB_USB_ONLY
 String trialName,trialSecret;
+String networks[3],secrets[3];
+const char *keys[]={"wifi","wifi2","wifi3"};
+int location=0,preferred=0,activeSlot=0,trialSlot=0;
+
+unsigned candidates=0,unseen=0;
+void selectSaved(){
+  for(int i=0;i<3;i++){
+    int n=(preferred+i)%3;
+    if(networks[n].length()){ssid=networks[n];pass=secrets[n];return;}
+  }
+  ssid="";pass="";
+}
 struct Credentials{char name[33];char secret[64];};
 void synced(struct timeval *tv){if(tv&&tv->tv_sec>=1704067200LL&&tv->tv_sec<4102444800LL)notified=true;}
 void disconnect(){
+  if(discovering){WiFi.scanDelete();WiFi.mode(WIFI_OFF);discovering=false;}
   if(ntp)esp_sntp_stop();
   if(online){WiFi.disconnect(false,false);WiFi.mode(WIFI_OFF);}
-  notified=false;online=ntp=testing=false;trialName="";trialSecret="";paint=0;
+  singleAttempt=false;notified=false;online=ntp=testing=false;trialName="";trialSecret="";paint=0;
 }
 bool removeKey(Preferences &p,const char *k){return !p.isKey(k)||p.remove(k);}
-void forget(){
+void forget(int n){
   bootPending=false;disconnect();failed=false;
   Preferences p;
   if(!p.begin("sbclock",false)){saveError=true;return;}
-  bool ok=removeKey(p,"ssid") && removeKey(p,"pass") && removeKey(p,"wifi");
+  bool ok=(n!=0||(removeKey(p,"ssid") && removeKey(p,"pass"))) && removeKey(p,keys[n]);
   p.end();saveError=!ok;
-  if(ok){ntpProtected=false;ssid="";pass="";proposed="";}
+  if(ok){damaged&=~(1U<<n);networks[n]="";secrets[n]="";selectSaved();ntpProtected=ssid.length()&&ntpProtected;proposed="";bootPending=autoNet&&!manual&&!ntpProtected&&ssid.length();if(bootPending)attempt=millis();}
+}
+void nextNetwork(){
+ if(!candidates){candidates=unseen;unseen=0;}
+ for(int i=0;i<3;i++){
+   int n=(preferred+i)%3;
+   if(!(candidates&(1U<<n)))continue;
+   activeSlot=n;candidates&=~(1U<<n);
+   online=true;ntp=false;attempt=millis();paint=0;
+   WiFi.persistent(false);WiFi.mode(WIFI_STA);WiFi.setAutoReconnect(false);
+   WiFi.begin(networks[n].c_str(),secrets[n].c_str());return;
+ }
 }
 void connectClock(bool trial=false,const String *name=nullptr,const String *pw=nullptr){
   if(isPlaying||(!trial&&!ssid.length()))return;
@@ -53,7 +81,16 @@ void connectClock(bool trial=false,const String *name=nullptr,const String *pw=n
   bootPending=false;wifiError="Wi-Fi failed";
   if(trial){trialName=name?*name:proposed;trialSecret=pw?*pw:input;}testing=trial;failed=false;online=true;
   WiFi.persistent(false);WiFi.mode(WIFI_STA);WiFi.setAutoReconnect(false);
-  WiFi.begin(trial?trialName.c_str():ssid.c_str(),trial?trialSecret.c_str():pass.c_str());
+  candidates=unseen=0;
+  if(trial){activeSlot=trialSlot;WiFi.begin(trialName.c_str(),trialSecret.c_str());}
+  else{
+    online=false;discovering=true;
+    if(WiFi.scanNetworks(true,false,false,180)==WIFI_SCAN_FAILED){
+      discovering=false;
+      for(int i=0;i<3;i++)if(networks[i].length())candidates|=1U<<i;
+      nextNetwork();
+    }
+  }
   attempt=millis();
 }
 void commitTrial(){
@@ -64,10 +101,11 @@ void commitTrial(){
   trialName.toCharArray(c.name,sizeof c.name);trialSecret.toCharArray(c.secret,sizeof c.secret);
   Preferences p;
   if(!p.begin("sbclock",false)){saveError=true;return;}
-  bool ok=p.putBytes("wifi",&c,sizeof c)==sizeof c;
+  bool ok=p.putBytes(keys[trialSlot],&c,sizeof c)==sizeof c;
   if(ok){
-    ssid=c.name;pass=c.secret;
-    ok=removeKey(p,"ssid")&&removeKey(p,"pass");
+    damaged&=~(1U<<trialSlot);networks[trialSlot]=c.name;secrets[trialSlot]=c.secret;selectSaved();
+    if(!trialSlot)ok=removeKey(p,"ssid")&&removeKey(p,"pass");
+    for(int i=0;i<3;i++)if(i!=trialSlot&&networks[i].length())candidates|=1U<<i;
   }
   p.end();saveError=!ok;
 }
@@ -128,15 +166,21 @@ void begin(){
   Serial.begin(115200);
   Preferences p;
   if(p.begin("sbclock",true)){
+    clockSound=p.getBool("chime",false);
     offset=p.getInt("zone",540);enabled=p.getBool("auto",true);
 #ifndef SB_USB_ONLY
     autoNet=p.getBool("net",true);
-    Credentials c={};
-    if(p.isKey("wifi")){
-      if(p.getBytes("wifi",&c,sizeof c)==sizeof c && !c.name[32] && !c.secret[63]){
-        ssid=c.name;pass=c.secret;
-      }else saveError=true;
-    }else{ssid=p.getString("ssid","");pass=p.getString("pass","");}
+    preferred=p.getInt("lastNet",0);if(preferred<0||preferred>2)preferred=0;
+    location=preferred;
+    for(int i=0;i<3;i++){
+      Credentials c={};
+      if(p.isKey(keys[i])){
+        if(p.getBytesLength(keys[i])==sizeof c&&p.getBytes(keys[i],&c,sizeof c)==sizeof c&&c.name[0]&&!c.name[32]&&!c.secret[63]&&strlen(c.secret)>=8){
+          networks[i]=c.name;secrets[i]=c.secret;
+        }else{networks[i]="";secrets[i]="";damaged|=1U<<i;}
+      }else if(!i){networks[i]=p.getString("ssid","");secrets[i]=p.getString("pass","");}
+    }
+    selectSaved();
 #endif
     p.end();
   }
@@ -189,11 +233,15 @@ void reply(const char *value){
   if(Serial){Serial.print("SBW1 ");Serial.print(value);Serial.print("\n");}
 }
 void reportNet(){
+  for(int i=0;i<3;i++){
+    String row="LOC ";row+=char('1'+i);row+=' ';row+=networks[i].length()?wireName(networks[i]):String("-");reply(row.c_str());
+  }
   String out=autoNet?"STATE 1 ":"STATE 0 ";
   out+=ssid.length()?wireName(ssid):String("-");
   reply(out.c_str());
 }
 void webCommand(char *cmd){
+  if(!strcmp(cmd,"HELLO8")){reply("SOUNDBOARD 8");return;}
   if(!strcmp(cmd,"HELLO")){reply("SOUNDBOARD 1");return;}
   if(!strcmp(cmd,"STATUS")){reportNet();reply("OK");return;}
   if(fever||webScan||webTrial||testing||scanning||page==Network||page==Password||page==Picker||isPlaying){
@@ -204,14 +252,16 @@ void webCommand(char *cmd){
     if(!scanning){webScan=false;reply("SCANERR");}
     return;
   }
+  int slot=0;
+  if(!strncmp(cmd,"L",1)&&cmd[1]>='1'&&cmd[1]<='3'&&cmd[2]==' '){slot=cmd[1]-'1';cmd+=3;}
   if(!strcmp(cmd,"FORGET")){
-    forget();reportNet();reply(saveError?"SAVEERR":"OK");return;
+    forget(slot);reportNet();reply(saveError?"SAVEERR":"OK");return;
   }
   if(!strcmp(cmd,"AUTO 0")||!strcmp(cmd,"AUTO 1")){
     if(!store("net",cmd[5]=='1')){reply("SAVEERR");return;}
     autoNet=cmd[5]=='1';paint=0;
     if(!autoNet){bootPending=false;disconnect();}
-    else if(!online&&!manual&&ssid.length()){bootPending=true;attempt=millis()-4500U;}
+    else if(!online&&!discovering&&!manual&&ssid.length()){bootPending=true;attempt=millis()-4500U;}
     reportNet();reply("OK");return;
   }
   if(!strncmp(cmd,"JOIN ",5)){
@@ -222,13 +272,24 @@ void webCommand(char *cmd){
     if(!unpackField(cmd+5,32,name)||!unpackField(split+1,63,pw)||pw.length()<8){
       reply("INVALID");return;
     }
-    saveError=false;webTrial=true;
+    trialSlot=slot;saveError=false;webTrial=true;
     connectClock(true,&name,&pw);reply("CONNECTING");return;
   }
   reply("INVALID");
 }
 
 void tick(uint32_t now){
+  if(discovering){
+    int count=WiFi.scanComplete();
+    if(count==WIFI_SCAN_RUNNING&&uint32_t(now-attempt)<12000)return;
+    for(int i=0;i<3;i++)if(networks[i].length()){
+      for(int j=0;j<count;j++)if(WiFi.SSID(j)==networks[i])candidates|=1U<<i;
+    }
+    WiFi.scanDelete();discovering=false;
+    // Try remaining (including hidden) SSIDs once after visible ones.
+    for(int i=0;i<3;i++)if(networks[i].length()&&!(candidates&(1U<<i)))unseen|=1U<<i;
+    nextNetwork();return;
+  }
   if(scanning){
     int n=WiFi.scanComplete();
     if(n==WIFI_SCAN_RUNNING && uint32_t(now-scanStart)<12000)return;
@@ -271,6 +332,12 @@ void tick(uint32_t now){
     timeval tv={};gettimeofday(&tv,nullptr);
     if(tv.tv_sec>=1704067200LL&&tv.tv_sec<4102444800LL){
       base=int64_t(tv.tv_sec)*1000+tv.tv_usec/1000-esp_timer_get_time()/1000;
+      if(!saveError&&(priorityWarning||preferred!=activeSlot)){
+        Preferences p;
+        priorityWarning=!p.begin("sbclock",false);
+        if(!priorityWarning){priorityWarning=p.putInt("lastNet",activeSlot)==0;p.end();}
+        preferred=activeSlot;selectSaved();
+      }
       ntpProtected=true;manual=fromUsb=failed=false;failures=0;disconnect();attempt=now;return;
     }
   }
@@ -283,8 +350,9 @@ void tick(uint32_t now){
     if(webTrial){
       webTrial=false;reply(!rejected?"TIMEOUT":status==WL_NO_SSID_AVAIL?"MISSING":"AUTH");
     }
-    bool trial=testing;
+    bool trial=testing||singleAttempt;
     ntpFailed=ntp;disconnect();failed=true;
+    if(!trial&&(candidates||unseen)){failed=false;nextNetwork();return;}
     if(trial){attempt=savedAttempt;bootPending=savedBoot;}
     else {ntpProtected=false;attempt=now;failures=min(failures+1,4);}
   }
@@ -303,26 +371,40 @@ bool setDate(){
   base=(int64_t(epoch)-offset*60)*1000-esp_timer_get_time()/1000;
   return true;
 }
-void go(Page next){if(page==Picker)endScan();reveal=false;page=next;paint=0;input="";invalid=false;editing=offset;}
+void go(Page next){picked=false;if(page==Picker)endScan();reveal=false;page=next;paint=0;input="";invalid=false;editing=offset;}
 void key(char c,bool enter,bool del,bool tab,bool esc){
   if(page==Clock){go(tab?Menu:Board);return;}
   if(esc||tab){if(page==Menu)saveError=false;go(page==Menu?Board:Menu);return;}
   if(page==Menu){
-    if(webScan||webTrial)return;
+    if(webScan||webTrial||testing)return;
     saveError=false;
+    #ifndef SB_USB_ONLY
+    if(enter&&picked){
+      if(!networks[location].length())return;
+      if(!isPlaying){
+        resumeInterrupted();disconnect();savedAttempt=attempt;savedBoot=bootPending;
+        singleAttempt=true;bootPending=false;failed=false;picked=false;wifiError="Wi-Fi failed";
+        candidates=1U<<location;unseen=0;nextNetwork();
+      }
+      return;
+    }
+#endif
+    picked=false;
     switch(tolower((unsigned char)c)){
+      case 'f':if(store("chime",!clockSound))clockSound=!clockSound;break;
       case 'm':go(Date);break;
       case 'z':go(Zone);break;
       case 'a':if(store("auto",!enabled))enabled=!enabled;break;
 #ifndef SB_USB_ONLY
-      case 'w':go(Picker);startScan();break;
+      case '1':case '2':case '3':location=c-'1';picked=true;break;
+      case 'w':trialSlot=location;go(Picker);startScan();break;
       case 'r':if(ssid.length()&&!isPlaying){connectClock();paint=0;}break;
       case 'n':if(store("net",!autoNet)){
         autoNet=!autoNet;
         if(!autoNet){bootPending=false;disconnect();}
         else if(!isPlaying&&ssid.length())connectClock();
       }break;
-      case 'x':forget();break;
+      case 'x':forget(location);break;
 #endif
     }
     if(enter && (base||online))go(Clock);
@@ -401,18 +483,24 @@ void panel(){
     label(8,111,ice,pw?"ENTER Connect":"ENTER Next: Password");
     return;
   }
-  label(9,7,gold,"CLOCK SETTINGS    W: Wi-Fi setup");
+  label(9,7,gold,"CLOCK SETTINGS     X Forget selected");
   canvas.fillRect(8,21,224,1,0x3209);
   if(page==Menu){
     label(8,26,ice,"M Manual   Z Zone   USB: PC sync");
+    label(130,40,ice,clockSound?"F Chime: ON":"F Chime: OFF");
     label(8,40,TFT_WHITE,enabled?"A Auto clock: ON":"A Auto clock: OFF");
 #ifndef SB_USB_ONLY
     label(8,54,TFT_WHITE,autoNet?"W Wi-Fi setup   N Auto: ON":"W Wi-Fi setup   N Auto: OFF");
-    if(ssid.length())label(8,68,TFT_WHITE,"R Sync now    X Forget Wi-Fi");
+    label(8,68,ice,"1/2/3 LOC");canvas.printf("%d %.20s",location+1,networks[location].length()?networks[location].c_str():"(empty)");
+    label(88,82,0x87F0,"R Connect & Sync");
 #endif
     label(8,82,ice,"UTC");canvas.printf("%c%02d:%02d",offset<0?'-':'+',abs(offset)/60,abs(offset)%60);
-    label(8,96,gold,saveError?"Save failed - check settings":online?(ntp?"Waiting for NTP":"Connecting Wi-Fi"):failed?(fromUsb?(ntpFailed?"NTP failed / USB":"Wi-Fi failed / USB"):(ntpFailed?"NTP failed":wifiError)):base?(manual?"Manual time":fromUsb?"USB synced":"NTP synced"):bootPending?"Wi-Fi sync pending":"Set time first");
-    label(8,116,ice,base?"ENTER View clock   ESC Back":"ESC Back");
+    const uint16_t statusColor=saveError?0xF986:discovering?gold:online?(ntp?0xFCA0:gold):failed?0xF986:ntpProtected?0x87F0:gold;
+    label(8,96,statusColor,saveError?"Save failed - check settings":discovering?"Finding Wi-Fi...":online?(ntp?"Syncing time...":"Connecting Wi-Fi"):failed?(fromUsb?(ntpFailed?"NTP failed / USB":"Wi-Fi failed / USB"):(ntpFailed?"NTP failed":wifiError)):base?(manual?"Manual time":fromUsb?"USB synced":"NTP synced"):bootPending?"Wi-Fi sync pending":"Set time first");
+    if(picked)label(8,116,ice,networks[location].length()?"ENTER Connect selected   ESC Back":"W Set up this slot   ESC Back");
+    else if(damaged) {label(8,116,gold,"Bad Wi-Fi slot:");for(int i=0;i<3;i++)if(damaged&(1U<<i))canvas.printf(" %d",i+1);}
+    else if(priorityWarning)label(8,116,gold,"Priority not saved   ESC Back");
+    else label(8,116,ice,base?"ENTER View clock   ESC Back":"ESC Back");
   }else{
     label(10,33,ice,page==Date?"YYYYMMDDHHMM  /  24 HOURS":page==Zone?"UTC OFFSET  /  - or +":page==Network?"2.4 GHz Wi-Fi name (SSID)":"Wi-Fi password (8-63 chars)");
     canvas.setCursor(10,55);canvas.setTextColor(TFT_WHITE);
@@ -426,15 +514,52 @@ void panel(){
     label(10,116,ice,"ENTER   Confirm      TAB   Cancel");
   }
 }
+static const uint8_t checkpoints[]={35,25,14,3,28,17,6,31,20,9,34,23,12,1,27,16,5,30,19,8,33,22,11,0,25,14,4,29,18,7,32,21,10,35,24,13,2,27,17,6,31,20,9,34,23,12,1,26,15,4,30,19,8,33,22,11,0,25,14,3,28,17,7,32,21,10,35,24,13,2,27,16,5,30,20,9,34,23,12,1,26,15,4,29,18,7,33,22,11,0,25,14,3,28,17,6,31,20,10,35,24,13,2,27,16,5,30,19,8,33,23,12,1,26,15,4,29,18,7,32,21,10,0,25,14,3,28,17,6,31,20,9,34,23,13,2,27,16,5,30,19,8,33,22,11,0,26,15,4,29,18,7,32,21,10,35,24,14,3,28,17,6,31,20,9,34,23,12,1,27,16,5,30,19,8,33,22,11,0,25,14,4,29,18,7,32,21,10,35,24,13,2,27,17,6,31,20,9,34,23,12,1,26,15,4,30,19,8,33,22,11,0,25,14,3,28,17,7,32,21,10,35,24,13,2,27,16,5,30,20,9,34,23,12,1,26,15,4,29,18,7,33,22,11,0,25,14,3,28,17,6,31,20,10,35,24,13,2,27,16,5,30,19,8,33,23,12,1,26,15,4,29,18,7,32,21,10,0,25,14,3,28,17,6,31,20,9,34,23,13,2,27,16,5,30,19,8,33,22,11,0,26,15,4,29,18,7,32,21,10,35,24,13,3,28,17,6,31,20,9,34,23,12,1,26,16,5,30,19,8,33,22,11,0,25,14,3,29,18,7,32,21,10,35,24,13,2,27,16,6,31,20,9,34,23,12,1,26,15,4,29,19,8,33,22,11,0,25,14,3,28,17,6,32,21,10,35,24,13,2,27,16,5,30,19,9,34,23,12,1,26,15,4,29,18,7,32,22,11,0,25,14,3,28,17,6,31,20,9,35,24,13,2,27,16,5,30,19,8,33,22,12,1,26,15,4,29,18,7,32,21,10};
+static const uint8_t icons[][256]={{0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,1,2,3,3,3,3,3,3,3,3,3,3,3,3,2,1,1,3,4,5,5,5,5,5,5,5,5,5,5,4,2,1,1,3,4,5,4,4,4,4,4,4,4,4,4,6,2,1,1,3,4,6,6,6,6,6,1,4,4,4,6,2,1,0,1,2,2,2,1,1,1,1,4,4,4,6,2,1,0,0,0,1,1,1,0,0,1,3,4,5,4,6,2,1,0,0,0,0,0,0,0,1,3,4,5,4,6,2,1,0,0,0,0,0,0,0,1,3,4,5,4,4,6,2,1,0,0,0,0,0,0,0,1,3,4,5,4,6,2,1,0,0,0,0,0,0,0,1,3,4,5,4,4,6,2,1,0,0,0,0,0,0,0,1,3,4,5,4,4,6,2,1,0,0,0,0,0,0,0,1,2,6,6,6,6,6,2,1,0,0,0,0,0,0,0,1,2,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,3,3,4,4,3,3,3,3,2,1,0,0,2,2,3,3,3,3,4,4,3,3,3,3,2,2,0,1,2,3,3,3,3,3,4,4,3,3,3,3,3,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,3,3,3,3,3,3,3,3,3,3,3,3,2,1,0,2,2,3,3,3,3,3,3,3,3,3,3,2,2,0,0,1,2,3,3,3,3,3,3,3,3,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,3,3,7,7,4,4,3,3,2,1,0,0,2,2,3,3,3,3,7,4,4,3,3,3,2,2,0,1,2,3,3,3,3,3,7,4,4,3,3,3,3,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,3,3,3,3,3,3,3,3,3,3,3,3,2,1,0,2,2,3,3,3,3,3,3,3,3,3,3,2,2,0,0,1,2,3,3,3,3,3,3,3,3,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,3,3,7,7,3,3,3,3,2,1,0,0,2,2,3,3,3,3,7,7,3,3,4,3,2,2,0,1,2,3,3,3,3,3,7,7,4,4,4,3,3,2,1,1,2,7,3,3,3,3,4,4,4,4,3,3,7,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,3,3,3,3,3,3,3,3,3,3,3,3,2,1,0,2,2,3,3,3,3,3,3,3,3,3,3,2,2,0,0,1,2,3,3,3,3,3,3,3,3,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,3,3,7,7,3,3,3,3,2,1,0,0,2,2,3,3,3,3,7,7,3,3,3,3,2,2,0,1,2,3,3,3,3,3,7,7,3,3,3,3,3,2,1,1,2,7,3,3,3,3,4,4,4,4,4,3,7,2,1,1,2,7,3,3,3,3,4,4,4,4,4,3,7,2,1,1,2,3,3,3,3,3,3,3,3,3,3,3,3,2,1,0,2,2,3,3,3,3,3,3,3,3,3,3,2,2,0,0,1,2,3,3,3,3,3,3,3,3,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,3,3,7,7,3,3,3,3,2,1,0,0,2,2,3,3,3,3,7,7,3,3,3,3,2,2,0,1,2,3,3,3,3,3,7,7,3,3,3,3,3,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,7,3,3,3,3,4,4,4,4,3,3,7,2,1,1,2,3,3,3,3,3,3,3,4,4,4,3,3,2,1,0,2,2,3,3,3,3,3,3,3,3,4,3,2,2,0,0,1,2,3,3,3,3,3,3,3,3,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,3,3,7,7,3,3,3,3,2,1,0,0,2,2,3,3,3,3,7,7,3,3,3,3,2,2,0,1,2,3,3,3,3,3,7,7,3,3,3,3,3,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,3,3,3,3,3,3,4,4,3,3,3,3,2,1,0,2,2,3,3,3,3,3,4,4,3,3,3,2,2,0,0,1,2,3,3,3,3,3,3,4,4,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,3,3,7,7,3,3,3,3,2,1,0,0,2,2,3,3,3,3,7,7,3,3,3,3,2,2,0,1,2,3,3,3,3,3,7,7,3,3,3,3,3,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,3,3,3,3,3,4,4,3,3,3,3,3,2,1,0,2,2,3,3,3,3,4,4,3,3,3,3,2,2,0,0,1,2,3,3,3,3,4,4,3,3,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,3,3,7,7,3,3,3,3,2,1,0,0,2,2,3,3,3,3,7,7,3,3,3,3,2,2,0,1,2,3,3,3,3,3,7,7,3,3,3,3,3,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,3,3,3,3,4,4,3,3,3,3,3,3,2,1,0,2,2,3,3,3,4,4,3,3,3,3,3,2,2,0,0,1,2,3,3,4,4,3,3,3,3,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,3,3,7,7,3,3,3,3,2,1,0,0,2,2,3,3,3,3,7,7,3,3,3,3,2,2,0,1,2,3,3,3,3,3,7,7,3,3,3,3,3,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,7,3,3,4,4,4,4,3,3,3,3,7,2,1,1,2,3,3,4,4,4,3,3,3,3,3,3,3,2,1,0,2,2,3,4,3,3,3,3,3,3,3,3,2,2,0,0,1,2,3,3,3,3,3,3,3,3,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,3,3,7,7,3,3,3,3,2,1,0,0,2,2,3,3,3,3,7,7,3,3,3,3,2,2,0,1,2,3,3,3,3,3,7,7,3,3,3,3,3,2,1,1,2,7,3,4,4,4,4,4,3,3,3,3,7,2,1,1,2,7,3,4,4,4,4,4,3,3,3,3,7,2,1,1,2,3,3,3,3,3,3,3,3,3,3,3,3,2,1,0,2,2,3,3,3,3,3,3,3,3,3,3,2,2,0,0,1,2,3,3,3,3,3,3,3,3,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,3,3,7,7,3,3,3,3,2,1,0,0,2,2,3,4,3,3,7,7,3,3,3,3,2,2,0,1,2,3,3,4,4,4,7,7,3,3,3,3,3,2,1,1,2,7,3,3,4,4,4,4,3,3,3,3,7,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,3,3,3,3,3,3,3,3,3,3,3,3,2,1,0,2,2,3,3,3,3,3,3,3,3,3,3,2,2,0,0,1,2,3,3,3,3,3,3,3,3,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0},{0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,1,2,3,3,3,7,7,3,3,3,2,1,0,0,0,1,2,3,3,4,4,7,7,3,3,3,3,2,1,0,0,2,2,3,3,3,4,4,7,3,3,3,3,2,2,0,1,2,3,3,3,3,4,4,7,3,3,3,3,3,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,7,3,3,3,3,4,4,3,3,3,3,7,2,1,1,2,3,3,3,3,3,3,3,3,3,3,3,3,2,1,0,2,2,3,3,3,3,3,3,3,3,3,3,2,2,0,0,1,2,3,3,3,3,3,3,3,3,3,3,2,1,0,0,0,1,2,3,3,3,3,3,3,3,3,2,1,0,0,0,0,1,1,2,2,3,7,7,3,2,2,1,1,0,0,0,0,0,0,1,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0}};
+
+// Local epoch hours. Each checkpoint includes all previous extra steps.
+int middle(int64_t sec){
+ const auto h=sec/3600;
+ int m=checkpoints[h%sizeof(checkpoints)],l=h%36;
+ for(int i=0;i<=sec%3600/60;i++){
+   int hit=(l+72-i%3*24)%36;
+   if(!i||(h%24==11&&i==11)||(h%24==22&&i==22))hit=60;
+   if(i==sec%3600/60)return (m+(m==l&&hit<24&&sec%60>=hit+4))%36;
+   m=(m+1+(m==l&&hit<24))%36;
+ }
+ return m;
+}
+bool seven(int64_t s){return s%86400==0||s%86400==40271||s%86400==80542;}
+int rawSlot(int64_t s,int r){
+ int l=s/3600%36;
+ if(!r)return l;
+ if(r==1)return middle(s);
+ // Reserve space before hourly celebrations. Avoid an extra win in special minutes.
+ int t=s%86400, v=s%36;
+ if((s%3600<60||t/60==671||t/60==1342||s%3600>=3597)&&v==l)return (v+1)%36;
+ return v;
+}
+int64_t matchStart(int64_t sec){
+ for(int b=0;b<4;b++){
+   int64_t s=sec-b;
+   if(seven(s)||s%3600==0||(rawSlot(s,0)==rawSlot(s,2)&&middle(s)==rawSlot(s,0)))return s;
+ }
+ return -1;
+}
+int reelAt(int64_t sec,int r){
+ auto s=matchStart(sec);
+ return s<0?rawSlot(sec,r):seven(s)?36:s%3600==0?37+s/3600%12:rawSlot(s,0);
+}
 void tile(int x,int y,int idx,bool animate){
+  static const uint16_t enamel[]={0,0xBAE0,0xFF25,0xFFFF,0xF800,0xFA86,0x9804,0x1106};
   const SoundItem &s=SOUND_LIST[idx%TOTAL_SOUNDS];
   auto pixels=animate?s.spritePlay:s.spriteIdle;
   for(int j=0;j<16;j++){
     int top=y+3*j,lo=max(23,top),hi=min(81,top+3);
     if(lo>=hi)continue;
     for(int i=0;i<16;i++){
-      uint8_t col=pgm_read_byte(pixels+j*16+i);
-      if(col && col<8)canvas.fillRect(x+3*i,lo,3,hi-lo,PALETTE[col]);
+      uint8_t col=idx>=36?icons[idx-36][j*16+i]:pgm_read_byte(pixels+j*16+i);
+      if(col && col<8)canvas.fillRect(x+3*i,lo,3,hi-lo,idx>=36?enamel[col]:PALETTE[col]);
     }
   }
 }
@@ -445,28 +570,6 @@ void digit(int x,int v,uint16_t col){
     bool h=i==0||i==3||i==6;
     canvas.fillRect(x+xy[i][0],90+xy[i][1],h?11:3,h?3:10,(seg[v]&(1<<i))?col:0x1105);
   }
-}
-int rawSlot(int64_t sec,int reel){
-  // The last second of a full cycle also matches. Swap its seconds
-  // symbol with :56 to finish the celebration before the next hour.
-  if(reel==2 && sec%3600>=3596 && (sec/3600)%TOTAL_SOUNDS==TOTAL_SOUNDS-1){
-    if(sec%3600==3596)sec+=3;
-    else if(sec%3600==3599)sec-=3;
-  }
-  return (sec/(reel==0?3600:reel==1?60:1))%TOTAL_SOUNDS;
-}
-// Keep the winning artwork through four second ticks, including the 220 ms roll.
-// Derive the result from wall time so skipped frames and clock corrections are safe.
-int64_t matchStart(int64_t sec){
-  for(int back=0;back<4;back++){
-    int64_t at=sec-back;
-    if(at%3600==0 || (rawSlot(at,0)==rawSlot(at,1) && rawSlot(at,1)==rawSlot(at,2)))return at;
-  }
-  return -1;
-}
-int reelAt(int64_t sec,int reel){
-  const int64_t start=matchStart(sec);
-  return start<0?rawSlot(sec,reel):rawSlot(start,0);
 }
 bool playFrame(int idx,int age){
   const int interval=SOUND_LIST[idx].animIntervalMs;
@@ -555,19 +658,30 @@ void draw(int64_t ms,int elapsed=-1){
   const int phase=ms%1000;
   const int step=phase>=220?54:54-((220-phase)*(220-phase)*54+48399)/48400;
   const int64_t start=matchStart(sec);
-  const bool hourly=start>=0 && start%3600==0;
+  const bool superWin=!demo&&start>=0&&seven(start);
+  const bool hourly=!demo&&start>=0 && start%3600==0;
   const bool jackpot=demo?!spinning:(hourly && t.tm_hour==12);
   const int age=demo?elapsed-hitTime:start<0?-1:int(ms-start*1000)-220;
   const bool win=age>=0;
+  if(clockSound && superWin && age>=0 && age<1500){
+    static int64_t lastNote=-1;
+    int n=age/150;
+    static const int notes[]={392,0,523,0,659,784,1047,1319,1568,2093};
+    if(lastNote!=start*10+n && notes[n]){
+      static const uint8_t soft[]={128,134,139,143,144,143,139,134,128,122,117,113,112,113,117,122};
+      lastNote=start*10+n;M5Cardputer.Speaker.tone(notes[n],n==9?350:125,-1,true,soft,sizeof soft);
+    }
+  }
   const bool showPlay=win && playFrame(demo?winner:rawSlot(start,0),age);
-  const uint16_t accent=jackpot?0xFFE7:gold;
-  canvas.fillSprite(win?(jackpot?0xA045:0x4811):bg);
+  static const uint16_t spectrum[]={0x800A,0x8120,0x52A0,0x0348,0x02D0,0x2810,0x5010};
+  const uint16_t accent=superWin?0xFFE0:jackpot?0xFFE7:gold;
+  canvas.fillSprite(superWin&&win?spectrum[age/240%7]:win?(jackpot?0xA045:0x4811):bg);
   if(win){
-    const char *msg=jackpot?"JACKPOT!":hourly?"TRIPLE!":"MATCH!";
+    const char *msg=superWin?"SUPER JACKPOT!":jackpot?"JACKPOT!":hourly?"TRIPLE!":"MATCH!";
     const int left=120-6*strlen(msg);
     canvas.setTextSize(2);canvas.setTextColor(accent);
     canvas.setCursor(left,1);canvas.print(msg);
-    for(int side:{-1,1}){
+    if(!superWin)for(int side:{-1,1}){
       for(int k=0;k<3;k++)sparkle(120+side*(59+18*k),8,2+(age/115+k)%4,k==1?ice:accent);
     }
   }else{
@@ -597,7 +711,7 @@ void draw(int64_t ms,int elapsed=-1){
     int idx=reelAt(sec,r),prev=reelAt(sec-1,r);
     int delta=idx==prev?54:step;
     if(demo)bonusFrame(elapsed,r,idx,prev,delta);
-    int jump=showPlay?2:0;
+    int jump=(hourly||superWin)?(age>=600&&(age/150)%2?2:0):showPlay?2:0;
     if(delta<54)tile(cx-24,28+delta,prev,false);
     tile(cx-24,28+delta-54-jump,idx,showPlay);
     for(int k=0;k<4;k++)for(int sign:{-1,1})canvas.fillRect(cx+sign*(33-k),49+k,1,7-2*k,gold);
@@ -642,7 +756,7 @@ bool handle(bool pressed,bool tab,bool enter,bool del,bool esc,char c,uint32_t n
 
   static uint32_t lastSettings=0;
   if(pressed || page==Board || page==Clock)lastSettings=now;
-  else if(!saveError && !webScan && !webTrial && !testing && uint32_t(now-lastSettings)>=180000UL){
+  else if(!webScan && !webTrial && !testing && uint32_t(now-lastSettings)>=180000UL){
     go(enabled&&base?Clock:Board);lastKeyTime=lastSettings=now;
     if(page==Board){renderUI();return true;}
   }
@@ -657,13 +771,13 @@ bool handle(bool pressed,bool tab,bool enter,bool del,bool esc,char c,uint32_t n
     if(tab && pressed){
       blocked=true;M5Cardputer.Speaker.stop();isPlaying=false;
       go(base?Clock:Menu);
-    }else if(!saveError&&enabled&&base&&!pressed&&!isPlaying&&uint32_t(now-lastKeyTime)>=30000)go(Clock);
+    }else if(enabled&&base&&!pressed&&!isPlaying&&uint32_t(now-lastKeyTime)>=30000)go(Clock);
     else return false;
   }else if(!editingKeys&&pressed&&!blocked&&(tab||enter||del||esc||c)){
     blocked=true;key(c,enter,del,tab,esc);paint=0;
     if(page==Board){lastKeyTime=now;renderUI();return true;}
   }
-  if(page==Clock && (saveError||(!base&&!online)))go(Menu);
+  if(page==Clock && !base&&!online&&!discovering)go(Menu);
   const int64_t ms=base+esp_timer_get_time()/1000+int64_t(offset)*60000;
   static int64_t lastBucket=-1;
   const bool running=page==Clock&&base;
@@ -673,7 +787,7 @@ bool handle(bool pressed,bool tab,bool enter,bool del,bool esc,char c,uint32_t n
   if(!paint || bucket!=lastBucket || (motion && uint32_t(now-paint)>=25)){
     paint=now;lastBucket=bucket;
     if(running)draw(ms);
-    else if(page==Clock){canvas.fillSprite(bg);label(12,50,ice,ntp?"Waiting for NTP...":"Connecting Wi-Fi...");label(12,78,gold,"TAB Settings   ESC Back");}
+    else if(page==Clock){canvas.fillSprite(bg);label(12,50,ice,ntp?"Syncing time......":"Connecting Wi-Fi...");label(12,78,gold,"TAB Settings   ESC Back");}
     else panel();
     canvas.pushSprite(0,0);
   }
