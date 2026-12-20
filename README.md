@@ -4,14 +4,55 @@
 
 
 
-| **Web Studio v8.0.3 · Firmware v8.0.3 · Wi-Fi + USB edition · Development preview** | <a href="./poster.png"><img src="./poster.png" width="240" alt="Cardputer ADV Soundboard overview"></a> |
+| **Web Studio v8.1.7 · Firmware v8.1.7 · Wi-Fi + USB edition · Development preview** | <a href="./poster.png"><img src="./poster.png" width="240" alt="Cardputer ADV Soundboard overview"></a> |
 |:---|:---:|
 
-## What's new in v8.0.3
+## Release history
 
-The Web Studio reels work without USB. Match the local date, time and UTC offset on both devices to see the same reel positions. Clock drift and rendering can affect timing. Edited artwork appears in the browser. Export the pack and rebuild to update the hardware.
+### v8.1.7
+- Retry a newly enumerated USB port if exactly one matching port was authorized both at selection and on return. This cannot verify physical identity. Unplug other ESP32 boards. If authorization expires, stop reconnecting and select the device again.
+- Firmware version label updated. Firmware v8.1.6 works with this Web update.
 
-Try your luck is a browser demo. Browser sound and the device chime default to OFF independently. Press **F** in clock settings to toggle the device fanfare. When enabled, it also plays at midnight.
+### v8.1.6
+- Click Connect Cardputer once per page. Manual disconnect also signals tabs sharing the same browser storage.
+- Firmware tolerates brief USB interruptions under three seconds. Studio renegotiates lost result sharing and waits for pending Wi-Fi checks after reconnecting.
+- Studio makes up to four attempts if the port cannot open. A silent port closes after 1.5 seconds during automatic reconnection. Disconnect before flashing.
+- Older firmware supporting USB time sync can fall back to clock-only mode. Shared results require v8.1.4 or later. Use v8.1.6 on both sides for full recovery.
+- If a special event interrupts a round, the previous confirmed clock symbols remain until the usual hourly reset.
+
+### v8.1.5
+- Web Studio checks authorized ports again after unplugging and retries if the USB notification is missed or the port takes time to open. After a manual disconnect, click Connect Cardputer to resume.
+- Studio distinguishes blocked USB access from a cancelled port selection. If USB is blocked in a preview, download the HTML and open it directly in desktop Chrome.
+- Only the firmware version label changed. Devices running v8.1.4 can use the reconnect improvements by updating Web Studio alone.
+
+### v8.1.4
+- Clock sync, Wi-Fi setup and game results share one USB connection. No Wi-Fi registration is required. Play independently and share the clock symbols after the final animation.
+
+## USB connection and shared results
+
+Click Connect Cardputer in desktop Chrome and select the USB port for clock sync, Wi-Fi setup and shared results. NTP takes priority.
+
+On connection Studio imports the device reel state. Play independently. After the final animation, manual and automatic rounds share three regular symbols. The last result processed by the device wins. Match UTC offsets and artwork.
+
+## SLOT & WATCH
+
+After an automatic stop, the next stop input is ignored for 125 ms. Manual taps remain independent. CHANCE wins 25% of respins. USB resets the browser reel seed when a protected NTP clock has a different UTC offset.
+
+Each reel settles over 150 ms with a 3 px overshoot and a 1 px rebound. This does not affect the stop decision.
+
+On the clock press **Space or OK (Enter)** to spin. Each press stops one reel from left to right at the nearest symbol. Holding counts once. Automatic stops occur at 3, 5 and 7 seconds. When the first two match, the last reel slows and stops six seconds after the second. Esc returns to the grid and Tab opens settings. Hourly and triple-seven events take priority.
+
+A miss may slip one symbol or trigger a right-only CHANCE respin. A win can upgrade to 777. Stop inputs are ignored during CHANCE. Toggle game audio with F in Clock Settings (default off).
+
+In Studio click SPIN, then click again or press Space/Enter with the button focused. Esc cancels. Fever demo guarantees a match separately.
+
+Results last until the next hour. A 777 upgrade uses the original matching symbols.
+
+## Using the clock and Wi-Fi
+
+The Web Studio reels work without USB. Before playing, match the local date, time and UTC offset on both devices to see the same reel positions. Clock drift and rendering can affect timing. Edited artwork appears in the browser. Export the pack and rebuild to update the hardware.
+
+Fever demo is a browser demo. Browser sound and the device chime default to OFF independently. Press **F** in clock settings to toggle the device fanfare. When enabled, it also plays at midnight.
 
 **Three Wi-Fi locations** — Press **1 / 2 / 3** in device settings to choose a slot, **W** to configure it and **X** to delete just that slot. In Studio, connect first and choose **LOCATION**. An existing network occupies slot 1 if NVS is preserved. Auto-sync tries visible saved networks, preferring the last NTP success. It tries another candidate if Wi-Fi or NTP fails. The auto-sync switch applies to all slots.
 
@@ -37,18 +78,20 @@ No SD card or Wi-Fi required. Leave the time unset and the soundboard stays on s
 
 ### Sync from your computer
 
-1. Start v8.0.3 on your Cardputer ADV. Connect a USB data cable and close any serial monitor.
-2. Open [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) in desktop Chrome. Check the date, time and time zone in the **PC time → Cardputer** panel directly below the simulator.
-3. Click **Sync Clock via USB** and select the device port. When you see **Synced**, press **Tab** on the Cardputer to check the time.
+1. Start v8.1.7 on your Cardputer ADV. Connect a USB data cable and close any serial monitor.
+2. Open [Web Studio](https://kariagepompadour.github.io/Cardputer-ADV-Soundboard/) in desktop Chrome. Check the date, time and time zone in the **Clock & Slots** panel directly below the simulator.
+3. Click **Connect Cardputer** and select the device. Press Tab to check sync.
 
-USB sets the PC time and saves a changed UTC offset. Enable **Auto-sync USB on page load and reconnect** to try again with exactly one permitted matching port. Disconnect other ESP32 boards. Close the tab before flashing. Use the button if permission expires or a reboot does not reconnect USB. Charging alone cannot set the time.
+After connecting, Studio retries within this page. Select the device again after reloading. Disconnect or stop reconnecting before flashing.
+
+**USB reconnection**  If Web Studio does not resume syncing after you unplug and reconnect USB, leave the cable connected and press the RESET button on your Cardputer ADV once.
 
 ### Configure Wi-Fi in Web Studio over USB
 
-1. Use firmware v8.0.3 and Web Studio v8.0.3. Return to the grid, connect a trusted PC with a USB data cable and close the serial monitor.
-2. In desktop Chrome open the included `index.html`. Expand **Wi-Fi setup via USB** under the clock, click **① Connect Cardputer via USB** and select its USB port. Once verified, click **② Scan Wi-Fi**. The Cardputer scans for 2.4 GHz networks.
+1. Return to the grid, connect a trusted PC with a USB data cable and close the serial monitor.
+2. Click **Connect Cardputer**, expand **Wi-Fi setup via USB** and click **Scan Wi-Fi**.
 3. Choose a network or type its SSID (1–32 UTF-8 bytes). Enter the password (8–63 printable ASCII characters) and click **Connect & save**. Credentials are stored on the device after obtaining an IP. Check clock sync separately on the device.
-4. **Read settings** displays the saved SSID and Wi-Fi auto-sync state. Toggle **Auto-sync** or use **Forget Wi-Fi**. The USB auto-sync checkbox is independent.
+4. Read settings to check saved networks. Use Auto-sync or Forget Wi-Fi as needed.
 
 Studio never reads back passwords or writes them to browser storage or JSON. USB messages are not encrypted. Use trusted hardware and pages and decline password-manager prompts as needed.
 
@@ -87,7 +130,7 @@ Press and release any key at startup to open the grid silently. Browse with the 
 | **`Fn` + `-`** | Toggle display language (**English** ↔ **Japanese Romaji**) |
 | **Esc** | Return to the grid or stay there |
 | **Tab** | Stop playback and open the clock, or settings if unset. From the clock, open settings. |
-| Wake from clock | Arrows open the grid and move one step. Letters and numbers enlarge that character. Enter or Space enlarges the previous selection. Esc opens the grid. |
+| Wake from clock | Arrows open the grid and move one step. Letters and numbers enlarge that character. Enter or Space starts the slot game. Esc opens the grid. |
 
 Tab and Esc play the same soft cue as the cursor when they change screens. Automatic transitions stay silent. The two README links beside the Web Studio version open in new tabs.
 
@@ -97,9 +140,9 @@ Tab and Esc play the same soft cue as the cursor when they change screens. Autom
 
 ### Use a prebuilt image
 
-- When **v8.0.3 WiFi-USB** is available in [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases), download `Soundboard-v8.0.3-WiFi-USB.merged.bin` and `SHA256SUMS.txt` to the same folder. On macOS run `shasum -a 256 -c SHA256SUMS.txt` there and check for `OK`.
+- When **v8.1.7 WiFi-USB** is available in [Releases](https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/releases), download `Soundboard-v8.1.7-WiFi-USB.merged.bin` and `SHA256SUMS.txt` to the same folder. On macOS run `shasum -a 256 -c --ignore-missing SHA256SUMS.txt` there and check for `OK`.
 - In M5Burner, search for `Cardputer ADV Soundboard Studio`. Check the device and version before selecting **Burn**. The clock is absent from v7.8.
-- To keep M5Launcher, prefer a new slot through its WebUI. Allow about 3.38 MiB for the app plus alignment space. Stop if prompted to move or delete other apps or if space is insufficient. Installation through Launcher is unverified for v8.0.3.
+- To keep M5Launcher, prefer a new slot through its WebUI. Allow about 3.38 MiB for the app plus alignment space. Stop if prompted to move or delete other apps or if space is insufficient. Installation through Launcher is unverified for v8.1.7.
 
 ### Build in Arduino IDE
 
@@ -110,12 +153,13 @@ Keep these five files directly inside `Cardputer-ADV-Soundboard/`. Install the M
 | File | Purpose |
 |---|---|
 | `Cardputer-ADV-Soundboard.ino` | Main sketch, controls and playback |
+| `slot.h` | Slot game and clock carry |
 | `reels.h` | Reel Clock, settings and USB sync |
 | `opening.h` | Startup artwork |
 | `partitions.csv` | Required partition layout |
 | `sound_pack.h` | 36 sounds, sprites and animation timing |
 
-| Arduino IDE | v8.0.3 WiFi-USB |
+| Arduino IDE | v8.1.7 WiFi-USB |
 |---|---|
 | Board | `M5Cardputer` |
 | Flash Size | `4MB (32Mb)` |
@@ -126,13 +170,13 @@ Keep these five files directly inside `Cardputer-ADV-Soundboard/`. Install the M
 
 **Before flashing** Back up first. Directly flashing the merged image clears the launcher, Wi-Fi credentials, UTC offset and automatic display/sync preferences.
 
-**Web Studio v8.0.3** Clip length is capped at 10 seconds or the space available after replacing the current sound, whichever is shorter. Adjust start and speed, preview the green section and save to the slot. Cut ends fade out over up to 15 ms. Source files and existing JSON files stay intact.
+**Web Studio v8.1.7** Clip length is capped at 10 seconds or the space available after replacing the current sound, whichever is shorter. Adjust start and speed, preview the green section and save to the slot. Cut ends fade out over up to 15 ms. Source files and existing JSON files stay intact.
 
 **Sound budget** The included Studio allows 2,700,000 WAV bytes (about 84.3 seconds across 36 slots, 12.8 seconds beyond stock). Save JSON and shorten clips if over budget. Regenerate older headers in this version to enable the guard. Other changes also affect size. Before flashing, export the compiled binary and check the app-only .ino.bin is at most 4,063,232 bytes.
 
-**Input and sync** On the device, backtick and tilde are reserved for Esc and cannot be entered in the SSID or password. USB waits 4 seconds in auto mode or 12 seconds in manual mode. Close Studio before flashing.
+**Device input** Backtick and tilde are reserved for Esc.
 
-App binary 3,541,776 bytes. The actual partition limit is 4,063,232 bytes despite the 16 MB reported by Custom. M5Stack ESP32 3.3.10.
+App binary 3,547,232 bytes. The actual partition limit is 4,063,232 bytes despite the 16 MB reported by Custom. M5Stack ESP32 3.3.10.
 
 ## Make your own sounds and sprites
 

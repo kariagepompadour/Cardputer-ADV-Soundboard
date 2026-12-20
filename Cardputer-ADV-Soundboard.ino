@@ -5,11 +5,11 @@
 #include <esp_sntp.h>
 #include <M5Cardputer.h>
 #include "sound_pack.h"
-static_assert(TOTAL_SOUNDS==36,"Export all 36 slots with Studio v8.0.3 or later");
+static_assert(TOTAL_SOUNDS==36,"Export all 36 slots with Studio v8.1 or later");
 #include "opening.h"
 
 // ==========================================
-// Cardputer ADV Soundboard (v8.0.3)
+// Cardputer ADV Soundboard (v8.1.7)
 // ==========================================
 static constexpr int SCREEN_W   = 240;
 static constexpr int SCREEN_H   = 135;
@@ -243,7 +243,7 @@ void renderUI() {
 enum class BootStage { WaitIdle, Title, WaitRelease, Ready };
 BootStage bootStage = BootStage::WaitIdle;
 
-static constexpr char FW_VERSION[] = "8.0.3";
+static constexpr char FW_VERSION[] = "8.1.7";
 static constexpr int ART_HEIGHT = 124;
 void showOpening() {
   static_assert(sizeof(openingPixels)/sizeof(openingPixels[0]) == SCREEN_W*ART_HEIGHT, "Opening size");
@@ -341,6 +341,9 @@ void loop() {
     if (hid == 0x51) arrow = '.';
   }
   if (!arrow && typed && strchr(",/;.", typed)) arrow = typed;
+  if(Reels::slotInput(status.enter||typed==' ',esc||status.tab,now)){
+    heldPlay=status.enter||typed==' ';delay(2);return;
+  }
   if(Reels::fever){
     const uint32_t elapsed=now-Reels::began;
     if(elapsed>=Reels::finishTime && Reels::sounded && !M5Cardputer.Speaker.isPlaying()){

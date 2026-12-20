@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Cardputer ADV Soundboard v8.0.3 - Web Simulator & Pixel Studio</title>
+<title>Cardputer ADV Soundboard v8.1.7 - Web Simulator & Pixel Studio</title>
 <style>
   :root {
     --bg: #111319;
@@ -388,10 +388,10 @@
   #wifiPanel input:not([type=checkbox]),#wifiPanel select{display:block;width:100%;min-width:0;box-sizing:border-box;padding:7px 9px;margin-top:3px;border:1px solid #426474;color:#efffff;background:#0c1621;border-radius:6px;font:14px monospace}
   #wifiPanel select[hidden]{display:none}
   #netAlert:not(:empty),#netStatus[data-ok="error"]{display:block;background:#541728;color:#fff;border:2px solid #ff8595;padding:10px;margin:8px 0;border-radius:6px;font-size:15px;font-weight:800;line-height:1.45;overflow-wrap:anywhere}
+  #slotExit[hidden]{display:none} #slotExit{background:#202c40;color:#def;border:1px solid #668394;border-radius:5px;padding:6px} #slotPlay[aria-disabled="true"]{opacity:.65}
   #netJoin{background:#14645d;color:white}
   #netForget{color:#ffb39f}
   #netSuccess:not(:empty),#netStatus[data-ok="yes"]{background:#a3ffcf;color:#063826;border:2px solid #28db90;padding:10px;margin:8px 0;border-radius:6px;font-size:15px;font-weight:800;line-height:1.45;overflow-wrap:anywhere}
-  #netLink:disabled{opacity:1;color:#a3ffcf;background:#104336}
   #netStatus{color:#a2eee3;font-weight:bold}
   #netFields:disabled{opacity:.65}
   #netStatus{display:block;min-height:1.6em;margin:6px 0;font-size:13px}
@@ -402,7 +402,7 @@
   #netList button[aria-pressed=true]{background:#12524f;border-color:#51cfbf;color:white}
   #netList button[aria-pressed=true]::before{content:"✓  "}
 
-  #netLink:not(:disabled),#netScan:not(:disabled){background:#14645d;border-color:#43c3b4;color:white}
+  #netScan:not(:disabled){background:#14645d;border-color:#43c3b4;color:white}
   #netFields button:disabled{opacity:.6;cursor:default}
 </style>
 </head>
@@ -431,7 +431,7 @@
   <nav class="studio-help" aria-label="README">
     <a class="tb-btn" lang="ja" href="https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/blob/main/README_JA.md" target="_blank" rel="noopener noreferrer">README 日本語 ↗</a>
     <a class="tb-btn" lang="en" href="https://github.com/kariagepompadour/Cardputer-ADV-Soundboard/blob/main/README.md" target="_blank" rel="noopener noreferrer">README English ↗</a>
-    <span id="studioVersion">v8.0.3</span>
+    <span id="studioVersion">v8.1.7</span>
   </nav>
 </header>
 
@@ -610,7 +610,7 @@
         <div class="bezel">
           <div class="bezel-label">
             <span>CARDPUTER ADV</span>
-            <span>240×135px LCD • v8.0.3 Preview</span>
+            <span>240×135px LCD • v8.1.7 Preview</span>
           </div>
           <canvas id="lcd" width="240" height="135"></canvas>
         </div>
@@ -638,13 +638,13 @@
     </section>
     <section class="card" id="clockPanel" aria-labelledby="clockTitle">
       <div class="clock-row" style="margin-bottom:8px"><button type="button" class="tb-btn" id="spin"></button><button type="button" class="tb-btn" id="bell"></button></div>
+      <div style="display:flex;align-items:center;gap:6px;margin:6px 0 8px;flex-wrap:wrap"><strong style="color:#ffcf64;letter-spacing:1px;font-size:12px">SLOT &amp; WATCH</strong><button type="button" class="tb-btn" style="margin-left:auto;background:#ffd369;color:#171930;min-width:100px;font-weight:bold" id="slotPlay">SPIN</button><button type="button" id="slotExit" hidden>ESC</button></div>
       <canvas id="reels" width="240" height="90" style="display:block;width:100%;height:auto;image-rendering:pixelated;margin-bottom:12px;border-radius:8px"></canvas>
       <h2><span id="clockTitle"></span></h2>
       <div class="clock-row">
         <div><time id="clock"></time><div id="zone"></div></div>
         <button type="button" class="tb-btn" id="sync"></button>
       </div>
-      <label style="display:flex;align-items:center;gap:5px;font-size:12px;padding:5px 0"><input type="checkbox" id="autoUsb"><span id="usbLabel"></span></label>
       <div class="clock-row clock-bottom">
         <output id="clockStatus" aria-live="polite"></output>
         <details><summary id="clockHelp"></summary><div id="clockHint"></div></details>
@@ -654,7 +654,6 @@
         <div id="netTip" style="margin:2px 0 8px;padding:6px 9px;border-left:3px solid #5eead4;background:#102d38;color:#c6f8ef;font-size:12px;line-height:1.5"></div><div id="netHelp"></div>
         <output id="netStatus" role="status"></output>
         <fieldset id="netFields">
-          <button type="button" id="netLink" class="tb-btn"></button>
           <div class="clock-row"><button type="button" id="netScan" class="tb-btn"></button><button type="button" id="netRead" class="tb-btn"></button></div>
           <label>LOCATION <select id="loc"><option>1</option><option>2</option><option>3</option></select></label><span id="netCount"></span><div id="netList"></div>
           <label>SSID<input id="netName" maxlength="32" type="text" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
@@ -1960,6 +1959,10 @@ const startup=locked(async()=>{try{await openLocal()}catch(e){failSave()}});
 const id=x=>document.getElementById(x),btn=id('sync');
 let state='idle',stamp='';
 const messages={
+ legacy:['時刻のみ同期。結果共有とWi-Fi設定には実機をv8.1.7に更新してください。','Clock only. Update firmware to v8.1.7 for shared results and Wi-Fi setup.'],
+ failedPort:['再接続を停止しました。シリアルモニター等を閉じ、「実機に接続」を押してください。','Reconnect stopped. Close the serial monitor or flasher, then click Connect Cardputer.'],
+ reconnect:['USB再接続待ち · 許可が切れたら再接続を停止し、実機を選び直してください。','Waiting for USB. If permission expired, stop reconnecting and select the device again.'],
+ denied:['USBアクセス不可。HTMLをダウンロードしChromeで直接開いてください。','USB access blocked. Download the HTML and open it directly in Chrome.'],
  multi:['複数の候補があります。手動で選択してください。','Multiple ports. Select one manually.'],
  idle:['接続待ち','Ready to connect'],
  wait:['Soundboardの応答を確認中…','Waiting for Soundboard…'],
@@ -1972,97 +1975,112 @@ const messages={
 };
 function say(k){state=k;id('clockStatus').textContent=msg(...messages[k])+(k==='ok'?stamp:'')}
 function show(){const d=new Date();id('clock').textContent=d.toTimeString().slice(0,8);id('zone').textContent=d.toLocaleDateString(lang==='ja'?'ja-JP':'en-US')+' · '+Intl.DateTimeFormat().resolvedOptions().timeZone}
+const serial=navigator.serial,key='sr84-paused';
+let paused=true,session=null,task='',alarm,retry,choosing=false,chosen=null,epoch=0;
+function disarm(notify){
+ paused=true;watching=false;chosen=null;epoch++;clearTimeout(retry);
+ if(notify){send('SR84 OFF');try{localStorage.setItem(key,'off-'+Date.now())}catch{}}
+ stop(session);say('idle');render();
+}
 function render(){
- id('clockTitle').textContent=msg('PCの時刻 → 実機','PC time → Cardputer');
+ id('clockTitle').textContent=msg('時計とスロット','Clock & Slots');
  id('clockHelp').textContent=msg('接続方法','How to connect');
- btn.textContent=msg('USBで時刻同期','Sync Clock via USB');
- id('usbLabel').textContent=msg('起動・再接続時にUSB自動同期','Auto-sync USB on page load and reconnect');
- id('clockHint').textContent=msg('PCのChromeで最初にUSBで時刻同期を押し、ポートを選択します。自動同期はこのページを開いた時とUSB再接続時に、許可済みの対象ポートが1つなら試行します。他のESP32機器は外してください。書き込み前にはこのタブを閉じてください。','Use desktop Chrome and select the port once with Sync Clock. Auto-sync checks for one permitted matching port on page load and USB reconnect. Disconnect other ESP32 devices. Close this tab before flashing.');
+ btn.textContent=linked?msg('接続中 · 切断','Connected · Disconnect'):watching||session?msg('再接続を停止','Stop reconnecting'):msg('実機に接続','Connect Cardputer');
+ btn.disabled=!serial||choosing;
+ id('clockHint').textContent=msg('PC版Chromeで実機を選択。接続後はこのページ内でのみ再接続します。USBを抜き差しした後に同期が自動で再開しない場合は、USBケーブルを接続したまま、Cardputer ADV本体のリセットボタンを1回押してください。他のESP32は外してください。書き込み前に切断、または再接続を停止してください。','Select the device in desktop Chrome. Reconnect applies only in this page. If Web Studio does not resume syncing after you unplug and reconnect USB, leave the cable connected and press the RESET button on your Cardputer ADV once. Unplug other ESP32 boards. Disconnect or stop reconnecting before flashing.');
  show();say(state);
 }
-id('langToggle').addEventListener('click',render);
-render();
-setInterval(show,1000);
-const auto=id('autoUsb'),serial=navigator.serial,key='sb79-usb-auto';
-let busy=false,queued=false,timerId,active=null,selected=null;
-try{auto.checked=localStorage.getItem(key)==='1'}catch{}
-function schedule(ms=450){
- clearTimeout(timerId);
- if(auto.checked)timerId=setTimeout(detect,ms);
+let sole=false,watching=false,failedOpens=0,away=false;
+function stop(s){
+ if(!s)return;
+ s.stopped=true;s.reader?.cancel().catch(()=>{});
 }
-function matches(p){
- const info=p.getInfo();
- return info.usbVendorId===0x303a && info.usbProductId===0x1001;
+function send(line){
+ const s=session;
+ if(!s?.writer||s.stopped)return;
+ s.writer.write(enc.encode(line+'\n')).catch(()=>stop(s));
 }
-async function detect(){
- if(!auto.checked)return;
- if(busy){queued=true;return}
- try{
-  const ports=(await serial.getPorts()).filter(matches);
-  if(!auto.checked||busy)return;
-  if(ports.length!==1){say(ports.length?'multi':'idle');return}
-  await sync(ports[0],true);
- }catch{say('fail')}
+window.sendSlot=faces=>{if(linked&&!session?.legacy)send('SR84 SET '+faces.map(x=>String(x).padStart(2,'0')).join(''))};
+function clockRequest(s){
+ s.stage=2;const d=new Date();send('SB79 '+d.getTime()+' '+(-d.getTimezoneOffset()));
 }
-async function sync(p,automatic=false){
- if(busy)return;
- busy=true;btn.disabled=true;active=p;
- let reader,writer,timer,opened=false;
- try{
-  say('wait');
-  await p.open({baudRate:115200});opened=true;
-  reader=p.readable.getReader();writer=p.writable.getWriter();
-  timer=setTimeout(()=>reader.cancel().catch(()=>{}),automatic?4000:12000);
-  let buf='',sent=false;
-  while(true){
-   const {done,value}=await reader.read();if(done)throw Error();
-   buf+=new TextDecoder().decode(value);
-   const lines=buf.split('\n');buf=lines.pop().slice(-1024);
-   for(const raw of lines){
-    const line=raw.trim();
-    if(line==='SOUNDBOARD-79 READY'){
-     if(automatic&&!auto.checked){say('idle');return}
-     const d=new Date();
-     await writer.write(new TextEncoder().encode('SB79 '+d.getTime()+' '+(-d.getTimezoneOffset())+'\n'));
-     sent=true;break;
-    }
-    if(sent&&line==='SB79 NTP ZONE'){selected=p;say('zone');return}
-    if(sent&&line==='SB79 NTP'){selected=p;say('ntp');return}
-    if(sent&&line==='SB79 OK'){
-     selected=p;stamp=new Date().toTimeString().slice(0,8);
-     say('ok');return;
-    }
-   }
+function row(s,line){
+ if(s.stopped)return;
+ if(line==='SR86 LINK 0'&&linked&&!s.legacy&&!s.recover){
+  s.recover=true;s.stage=1;send('SR84 HELLO');
+  s.repair=setTimeout(()=>stop(s),4500);return;
+ }
+ if(line==='SOUNDBOARD-79 READY'){
+  s.last=Date.now();
+  if(!s.stage){
+   clearTimeout(s.timer);s.stage=1;send('SR84 HELLO');
+   s.timer=setTimeout(()=>stop(s),5000);
+   s.fallback=setTimeout(()=>{if(s===session&&!s.stopped&&s.stage===1){s.legacy=true;clockRequest(s)}},1500);
   }
- }catch{say('fail')}
- finally{
-  clearTimeout(timer);
-  try{reader?.releaseLock()}catch{}
-  try{writer?.releaseLock()}catch{}
-  if(opened)try{await p.close()}catch{}
-  active=null;busy=false;btn.disabled=false;
-  if(queued){queued=false;schedule()}
+  return;
+ }
+ if(s.stage===1&&line==='SR84 READY'){
+  clearTimeout(s.fallback);clockRequest(s);return;
+ }
+ if(s.recover&&line.startsWith('SBW1 ')&&task){netRow(line,task);return}
+ if(s.stage<2)return;
+ if(line.startsWith('SBS1 ')){window.slotSnapshot?.(line);return}
+ if((!linked||s.recover)&&['SB79 OK','SB79 NTP','SB79 NTP ZONE'].includes(line)){
+  clearTimeout(s.timer);clearTimeout(s.repair);clearInterval(s.watch);s.recover=false;linked=true;chosen=port;watching=true;failedOpens=0;s.last=Date.now();
+  s.watch=setInterval(()=>{if(!document.hidden&&Date.now()-s.last>12000)stop(s)},3000);stamp=new Date().toTimeString().slice(0,8);
+  say(s.legacy?'legacy':line.endsWith('ZONE')?'zone':line.endsWith('NTP')?'ntp':'ok');render();netRender();if(!s.legacy&&!task)runNet('STATUS');return;
+ }
+ if(!linked)return;
+ if(line==='SR84 ZONE')say('zone');
+ else if(line.startsWith('SR84 '))window.slotSnapshot?.('SBS1 '+line.slice(5));
+ else if(task&&line.startsWith('SBW1 '))netRow(line,task);
+}
+async function connect(p,automatic=false){
+ if(session||paused)return;
+ const s=session={stage:0};port=p;say('wait');render();
+ try{
+  await p.open({baudRate:115200});s.open=true;if(s.stopped)return;
+  s.reader=p.readable.getReader();s.writer=p.writable.getWriter();
+  s.timer=setTimeout(()=>{s.silent=true;stop(s)},automatic?1500:5500);
+  let buf='';const decoder=new TextDecoder();
+  while(!s.stopped){
+   const {done,value}=await s.reader.read();if(done)break;
+   const rows=(buf+decoder.decode(value,{stream:true})).split('\n');buf=rows.pop().slice(-1024);
+   for(const raw of rows)row(s,raw.trim());
+  }
+ }catch{}finally{
+  const lost=linked;s.stopped=true;clearInterval(s.watch);clearTimeout(s.repair);clearTimeout(s.fallback);clearTimeout(s.timer);clearTimeout(alarm);task='';fields.disabled=true;notice='';nameBox.value='';
+  resetNet();say(paused?'idle':lost?'reconnect':'fail');render();
+  try{s.reader?.releaseLock()}catch{}
+  try{s.writer?.releaseLock()}catch{}
+  if(s.open)try{await Promise.race([p.close(),new Promise(r=>setTimeout(r,1500))])}catch{}
+  session=null;render();
+  if(!paused&&!away&&watching){
+   if(lost||s.retry)schedule();
+   else if(!s.silent&&!s.open&&++failedOpens<4)schedule(1000*failedOpens);
+   else{watching=false;paused=true;chosen=null;say('failedPort');render()}
+  }
  }
 }
-if(!serial){say('unsupported');btn.disabled=auto.disabled=true}
-else{
- auto.onchange=()=>{
-  try{localStorage.setItem(key,auto.checked?'1':'0')}catch{}
-  if(auto.checked)schedule(0);else{clearTimeout(timerId);queued=false}
- };
- btn.onclick=async()=>{
-  btn.blur();clearTimeout(timerId);
-  try{const p=await serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]});await sync(p)}
-  catch{say('cancel')}
- };
- serial.addEventListener('disconnect',e=>{
-  if(e.target===selected||e.target===active){selected=null;say('idle')}
- });
- serial.addEventListener('connect',e=>{
-  if(matches(e.target))schedule();
- });
- schedule(100);
+function schedule(delay=2000){
+ if(!watching||paused)return;
+ const token=epoch;
+ clearTimeout(retry);
+ retry=setTimeout(async()=>{
+  if(token!==epoch||paused||choosing||away)return;
+  if(session){if(session.stopped)session.retry=true;return}
+  try{
+   const ports=(await serial.getPorts()).filter(p=>{const i=p.getInfo();return i.usbVendorId===0x303a&&i.usbProductId===0x1001});
+   if(token!==epoch||session||paused||choosing||away)return;
+   if(ports.includes(chosen)){connect(chosen,true);return}
+   if(sole&&ports.length===1){connect(ports[0],true);return}
+   if(ports.length){disarm(false);say(ports.length>1?'multi':'idle');return}
+   say(watching?'reconnect':'idle');
+   if(watching)schedule(2000);
+  }catch(e){say(e.name==='SecurityError'?'denied':'fail');if(watching&&e.name!=='SecurityError')schedule(2500)}
+ },delay);
 }
+
 const panel=id('wifiPanel'),pw=id('netPw'),nameBox=id('netName'),netList=id('netList'),fields=id('netFields');
 let linked=false,port=null,enabled=null,saved='',notice='',aps=[];
 const loc=id('loc'),locations=['','',''];
@@ -2088,7 +2106,7 @@ function drawNetworks(){
 const notes={
  BADNAME:['SSIDを選択するか、1〜32バイトで入力してください。','Select a network or enter a 1–32 byte SSID.'],
  BADPASS:['パスワードを半角英数字・記号・スペースで8〜63文字入力してください。','Enter a password of 8–63 printable ASCII characters.'],
- LINKED:['実機を確認しました。次は「② Wi-Fiを検索」を押してください。','Device verified. Next, click “② Scan Wi-Fi”.'],
+ LINKED:['実機を確認しました。次は「Wi-Fiを検索」を押してください。','Device verified. Next, click “Scan Wi-Fi”.'],
  PARTIAL:['検索結果の一部を受信しました。必要なら再検索してください。','Partial results. Scan again if needed.'],
  SELECT:['実機のUSBポートを選択してください。','Choose the Cardputer USB port.'],
  WAIT:['実機の応答を確認中…','Checking firmware…'],
@@ -2098,7 +2116,7 @@ const notes={
  CONNECTING:['接続を確認中… 最大30秒','Connecting… up to 30 seconds'],
  JOINED:['✓ Wi-Fi接続成功・設定保存済み。時刻の同期結果は実機で確認できます。','✓ Wi-Fi connected and saved. Check clock sync on the device.'],
  BUSY:['実機の入力・再生・検索が終わってから再試行してください。','Finish setup, playback or scanning on the device and retry.'],
- OLD:['実機 v8.0.3 が必要です。ポートと起動状態も確認してください。','Requires firmware v8.0.3. Check the port and device.'],
+ OLD:['実機 v8.1.7 を推奨します。ポートと起動状態も確認してください。','Firmware v8.1.7 recommended. Check the port and device.'],
  INVALID:['SSIDは1〜32バイト、パスワードは半角英数記号8〜63文字です。','Use a 1–32 byte SSID and 8–63 printable ASCII password characters.'],
  MISSING:['SSIDが見つかりません。2.4 GHzを確認してください。','Network not found. Check 2.4 GHz coverage.'],
  AUTH:['接続失敗。パスワードとルーターを確認してください。','Connection failed. Check password and router.'],
@@ -2120,13 +2138,11 @@ function tell(k){
 function netRender(){
  id('netTip').textContent=msg('実機の時計設定（Tab）で R を押すと接続・時刻同期。v8.0.2以降では 1〜3 → Enter で接続先を指定できます。','On the device, open Clock Settings (Tab) and press R to connect & sync. In v8.0.2 or later, press 1–3 then Enter to use a specific network.');
  locations.forEach((n,i)=>{loc.options[i].textContent=(i+1)+' · '+(n||msg('空き','Empty'))});
- loc.disabled=!linked;
+ loc.disabled=!linked||!!session?.legacy;
  panel.querySelector('summary').textContent=msg('Wi-Fi設定 · USB経由','Wi-Fi setup via USB');
- id('netHelp').textContent=linked?msg('実機の周囲にある2.4 GHzのWi-Fiを検索します。SSIDの手入力もできます。','Scan for 2.4 GHz networks near your Cardputer, or type the SSID.'):msg('USBケーブルで実機をつなぎます。最初にブラウザが表示する一覧で、CardputerのUSBポートを選び「接続」を押してください。Wi-Fiの一覧は手順②で表示されます。','Plug in your Cardputer via USB. In the browser dialog, select its USB serial port and click Connect. Wi-Fi names appear in step ②.');
- id('netLink').textContent=linked?msg('✓ USB実機を確認済み','✓ USB device verified'):msg('① USBで実機を接続','① Connect Cardputer via USB');
- id('netLink').disabled=linked;
- id('netScan').textContent=msg('② Wi-Fiを検索','② Scan Wi-Fi');
- for(const k of ['netScan','netRead','netJoin','netForget'])id(k).disabled=!linked;
+ id('netHelp').textContent=linked?msg('周囲の2.4 GHz Wi-Fiを検索、またはSSIDを入力。','Scan for 2.4 GHz networks or enter the SSID.'):msg('上の「実機に接続」を押してください。','Click Connect Cardputer above.');
+ id('netScan').textContent=msg('Wi-Fiを検索','Scan Wi-Fi');
+ for(const k of ['netScan','netRead','netJoin','netForget'])id(k).disabled=!linked||!!session?.legacy;
  id('netRead').textContent=msg('設定を取得','Read settings');
  id('netPwLabel').textContent=msg('パスワード','Password');
  id('netShowLabel').textContent=msg('表示','Show');
@@ -2144,8 +2160,8 @@ const decode=h=>new TextDecoder().decode(Uint8Array.from(h.match(/../g)||[],v=>p
 function clearPw(){pw.value='';pw.type='password';id('netShow').checked=false}
 function resetNet(){linked=false;port=null;enabled=null;saved='';locations.fill('');netList.replaceChildren();aps=[];clearPw();netRender()}
 async function runNet(action){
- if(busy){tell('BUSY');return}
- if(!linked&&action!=='LINK'){tell('SELECT');return}
+ if(task){tell('BUSY');return}
+ if(!linked){tell('SELECT');return}
  const name=nameBox.value;
  if(action==='JOIN'){
   if(!name||enc.encode(name).length>32||/[\x00-\x1f\x7f]/.test(name)){nameBox.focus();tell('BADNAME');return}
@@ -2153,73 +2169,74 @@ async function runNet(action){
   if(saved&&saved!==name&&!confirm('LOCATION '+(loc.selectedIndex+1)+' · '+saved+' → '+name+' ?'))return;
  }
  if(action==='FORGET'&&!confirm('LOCATION '+(loc.selectedIndex+1)+' · '+saved+' '+msg('実機のWi-Fi登録を解除しますか？','Forget the network stored on the Cardputer?')))return;
- busy=true;fields.disabled=true;btn.disabled=true;clearTimeout(timerId);
- let p,reader,writer,timer,opened=false,stage=0;
- try{
-  if(!port){tell('SELECT');port=await serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]})}
-  p=port;active=p;tell('WAIT');
-  await p.open({baudRate:115200});opened=true;
-  reader=p.readable.getReader();writer=p.writable.getWriter();
-  const limit=ms=>{clearTimeout(timer);timer=setTimeout(()=>reader.cancel().catch(()=>{}),ms)};
-  limit(5500);
-  let buf='';const decoder=new TextDecoder();
-  const send=s=>writer.write(enc.encode('SBW1 '+s+'\n'));
-  while(true){
-   const {value,done}=await reader.read();if(done)throw Error();
-   buf+=decoder.decode(value,{stream:true});
-   const rows=buf.split('\n');buf=rows.pop().slice(-512);
-   for(const raw of rows){
-    const line=raw.trim();
-    if(!stage&&line==='SOUNDBOARD-79 READY'){stage=1;await send('HELLO8');continue}
-    if(stage===1&&line==='SBW1 SOUNDBOARD 8'){
-     stage=2;limit(action==='JOIN'?38000:action==='SCAN'?17000:4500);
-     if(action==='SCAN'){aps=[];drawNetworks();tell('SCAN')}
-     if(action==='JOIN'){
-      if(!pw.value){tell('INVALID');return}
-      const cmd='L'+(loc.selectedIndex+1)+' JOIN '+hex(name)+' '+hex(pw.value);clearPw();await send(cmd);
-     }else await send(action==='LINK'?'STATUS':action==='FORGET'?'L'+(loc.selectedIndex+1)+' FORGET':action);
-     continue;
-    }
-    if(stage!==2||!line.startsWith('SBW1 '))continue;
+ task=action;fields.disabled=true;
+ alarm=setTimeout(()=>{tell('FAIL');stop(session)},action==='JOIN'?38000:action==='SCAN'?17000:5500);
+ if(action==='SCAN'){aps=[];drawNetworks();tell('SCAN')}
+ let cmd=action;
+ if(action==='JOIN'){cmd='L'+(loc.selectedIndex+1)+' JOIN '+hex(name)+' '+hex(pw.value);clearPw()}
+ if(action==='FORGET')cmd='L'+(loc.selectedIndex+1)+' FORGET';
+ send('SBW1 '+cmd);
+}
+function netRow(line,action){
     const r=line.slice(5);
-    if(/^AP [0-9A-F]{2,64}$/i.test(r)){if(aps.length<20)aps.push(decode(r.slice(3)));drawNetworks();continue}
+    if(/^AP [0-9A-F]{2,64}$/i.test(r)){if(aps.length<20)aps.push(decode(r.slice(3)));drawNetworks();return}
     const place=r.match(/^LOC ([123]) (-|[0-9A-F]{2,64})$/);
-    if(place){locations[+place[1]-1]=place[2]==='-'?'':decode(place[2]);continue}
+    if(place){locations[+place[1]-1]=place[2]==='-'?'':decode(place[2]);return}
     const st=r.match(/^STATE ([01]) (-|[0-9A-F]{2,64})$/);
-    if(st){enabled=st[1]==='1';saved=locations[loc.selectedIndex];netRender();continue}
-    if(r==='CONNECTING'){tell(r);continue}
-    if(r==='OK'&&action==='SCAN'){
-     drawNetworks();tell(aps.length?'FOUND':'EMPTY');return;
+    if(st){enabled=st[1]==='1';saved=locations[loc.selectedIndex];netRender();return}
+    if(r==='CONNECTING'){
+     if(action==='STATUS'){task='JOIN';clearTimeout(alarm);alarm=setTimeout(()=>{task='';fields.disabled=false;runNet('STATUS')},38000)}
+     tell(r);return
     }
-    if(r==='OK'&&action==='LINK'){linked=true;netRender();tell('LINKED');return}
+    if(!Object.hasOwn(notes,r))return;
+    clearTimeout(alarm);task='';fields.disabled=false;
+    if(r==='OK'&&action==='SCAN'){drawNetworks();tell(aps.length?'FOUND':'EMPTY');return}
     if(r==='OK'&&action==='FORGET'){clearPw();nameBox.value='';mark();tell('FORGOT');return}
     if(r==='OK'&&action==='STATUS'&&!nameBox.value){nameBox.value=saved;mark();}
-    if(Object.hasOwn(notes,r)){tell(r);return}
-   }
-  }
- }catch(e){if(action==='SCAN'&&stage===2&&aps.length){tell('PARTIAL');return}resetNet();tell(e.name==='NotFoundError'?'CANCEL':reader&&stage<2?'OLD':'FAIL')}
- finally{
-  clearTimeout(timer);try{reader?.releaseLock()}catch{}try{writer?.releaseLock()}catch{}
-  if(opened)try{await p.close()}catch{}
-  active=null;busy=false;fields.disabled=false;btn.disabled=false;
-  if(queued){queued=false;schedule()}
- }
+    tell(r);
 }
 panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.target===pw&&e.key==='Enter'){e.preventDefault();if(!e.repeat)runNet('JOIN')}});
 panel.addEventListener('toggle',()=>{if(!panel.open)clearPw()});
 window.addEventListener('pagehide',clearPw);
 id('netShow').onchange=e=>pw.type=e.target.checked?'text':'password';
 nameBox.oninput=mark;
-id('netLink').onclick=()=>runNet('LINK');
 id('netScan').onclick=()=>runNet('SCAN');
 id('netJoin').onclick=()=>runNet('JOIN');
 id('netRead').onclick=()=>runNet('STATUS');
 id('netAuto').onclick=()=>runNet(enabled?'AUTO 0':'AUTO 1');
 id('netForget').onclick=()=>runNet('FORGET');
 id('langToggle').addEventListener('click',netRender);
-netRender();
-if(!serial){fields.disabled=true;tell('NOSERIAL')}
-else serial.addEventListener('disconnect',e=>{if(e.target===port){resetNet();tell('FAIL')}});
+fields.disabled=true;netRender();render();setInterval(show,1000);
+id('langToggle').addEventListener('click',render);
+if(!serial){say('unsupported');tell('NOSERIAL')}
+else{
+ btn.onclick=async()=>{
+  btn.blur();clearTimeout(retry);
+  if(session||watching){disarm(true);return}
+  const token=++epoch;
+  choosing=true;render();
+  try{const p=await serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]});if(token!==epoch)return;
+   sole=false;
+   try{
+    const known=(await serial.getPorts()).filter(x=>{const i=x.getInfo();return i.usbVendorId===0x303a&&i.usbProductId===0x1001});
+    sole=known.length===1&&known[0]===p;
+   }catch{}
+   if(token!==epoch)return;
+   paused=false;failedOpens=0;connect(p)}
+  catch(e){say(e.name==='NotFoundError'?'cancel':e.name==='SecurityError'||e.name==='NotAllowedError'?'denied':'fail')}finally{choosing=false;render()}
+ };
+ serial.addEventListener('disconnect',e=>{if(e.target===port)stop(session)});
+ serial.addEventListener('connect',e=>{if(!watching)return;
+  const i=e?.target?.getInfo?.();
+  if(i&&(i.usbVendorId!==0x303a||i.usbProductId!==0x1001))return;
+  failedOpens=0;
+  if(session&&e?.target===chosen&&session.stage===2&&Date.now()-session.last>3000)stop(session);
+  schedule()});
+ window.addEventListener('storage',e=>{if(e.key===key&&e.newValue?.startsWith('off-'))disarm(false)});
+ window.addEventListener('pagehide',()=>{away=true;disarm(false)});
+ window.addEventListener('pageshow',()=>{away=false});
+
+}
 })();
 
 ;(()=>{const id=x=>document.getElementById(x);
@@ -2236,13 +2253,14 @@ function middle(s){
 }
 function seven(s){return [0,40271,80542].includes(s%86400)}
 function raw(s,r){
+ if(valid(s))return shifted(s,r);
  const l=Math.floor(s/3600)%36,v=s%36,m=Math.floor(s/60)%1440;
  if(!r)return l;
  if(r===1)return middle(s);
  return (s%3600<60||m===671||m===1342||s%3600>=3597)&&v===l?(v+1)%36:v;
 }
 function hitAt(sec){
- for(let s=sec;s>sec-4;s--)if(seven(s)||s%3600===0||(raw(s,0)===raw(s,2)&&middle(s)===raw(s,0)))return s;
+ for(let s=sec;s>sec-4;s--)if(seven(s)||s%3600===0||((!valid(sec)||s>carry.at)&&raw(s,0)===raw(s,2)&&raw(s,1)===raw(s,0)))return s;
  return -1;
 }
 function slot(sec,r){
@@ -2252,10 +2270,125 @@ function slot(sec,r){
 
 const canvas=id('reels'),g=canvas.getContext('2d'),spin=id('spin'),sound=id('bell');
 let audible=false,began=-Infinity,winner=0,last='',voices=[];
+let carry=null,game=null;
+const play=id('slotPlay'),exit=id('slotExit');
+function localSec(){const d=new Date();return Math.floor(d.getTime()/1000)-d.getTimezoneOffset()*60}
+function valid(s){return carry&&s>=carry.at&&Math.floor(s/3600)===Math.floor(carry.at/3600)}
+function shifted(s,r){
+ const {at,face:[l,b,c]}=carry;
+ let m=b,v=(c+s-at)%36;
+ if(!r)return l;
+ for(let t=at-at%60;t<=s;t+=60){
+   const first=(l+72-c-(t-at)%36)%36;
+   if(t>at&&![671,1342].includes(t/60%1440)&&m===l&&first<24&&s>=t+first+4)m=(m+1)%36;
+   if(t+60<=s)m=(m+1)%36;
+ }
+ if(r===1)return m;
+ return s>at&&l===m&&v===l&&(s-at<=s%60||s%3600>=3597||[671,1342].includes(Math.floor(s/60)%1440))?(v+1)%36:v;
+}
+window.slotSnapshot=line=>{
+ const m=/^SBS1 (\d{10}) (\d{1,2}) (\d{1,2}) (\d{1,2})$/.exec(line);
+ if(line==='SBS1 RESET')carry=null;
+ else if(m&&m.slice(2).every(x=>+x<36))carry={at:+m[1],face:m.slice(2).map(Number)};
+};
+const rand=n=>Math.floor(Math.random()*n);
+function reach(){return game.n===2&&game.face[0]===game.face[1]}
+function pos(r,now){
+ const {state,face,n,speed,turn,from,since,steps}=game,t=now-since;
+ if(state==='upgrade'||game.red)return [36,Math.min(54,Math.floor(t*54/220)),face[r]];
+ if(r===2&&state==='slip')return [(face[2]+1)%36,Math.min(54,Math.floor(t*54/200)),face[2]];
+ if(r===2&&state==='chance'){
+   const q=steps*540-Math.floor(steps*540*Math.max(0,1800-t)**2/3240000);
+   return [(face[2]+Math.floor(q/540)+1)%36,Math.floor(q%540/10),(face[2]+Math.floor(q/540))%36];
+ }
+ if(r<n)return [face[r],54,face[r]];
+ const j=(from[r]+Math.floor((now-turn)/speed))%36;
+ return [(j+1)%36,Math.floor((now-turn)%speed*54/speed),j];
+}
+function center(r,t){const [a,d,b]=pos(r,t);return d>=27?a:b}
+function result(now,promote){
+ const q=game;
+ q.won=q.face.every(x=>x===q.face[0]);q.since=now;
+ if(q.won&&promote){q.state='upgrade';cue('up'+now,1568);return}
+ q.state='result';
+ if(q.won&&!q.red)repeatSound(q.face[0],'slot'+now);
+}
+function bounce(r,now){
+ if(r>=game.n||game.state==='upgrade'||(r===2&&['slip','chance'].includes(game.state)))return 0;
+ const elapsed=now-game.landed[r];
+ return elapsed<150?[0,1,3,2,-1,-1][Math.floor(elapsed/25)]:0;
+}
+function latch(q,now){
+ tickAt=now;
+ cue('stop'+now,710);
+}
+function advance(now,press){
+ const q=game,t=now-q.since;
+ if(q.state==='spin'&&(press||t>=q.deadline)){
+   if(q.automatic&&now-q.landed[q.n-1]<125)return;
+   q.automatic=t>=q.deadline;
+   const when=q.since+Math.min(t,q.deadline);
+   q.landed[q.n]=now;q.face[q.n]=center(q.n,when);q.n++;
+
+   if(q.n===1)q.deadline=5000;
+   if(q.n===2){
+     q.deadline=7000;
+     if(reach()){const phase=when-q.turn;q.from[2]=(q.from[2]+Math.floor(phase/100))%36;q.turn=when-Math.round(phase%100*1.6);q.speed=160;q.deadline=when-q.since+6000}
+   }
+   if(q.n===3){
+     if(q.face.every(x=>x===q.face[0]))result(now,!rand(16));
+     else{q.since=now;q.state=rand(100)<15?'slip':'pause'}
+   }
+   if(!['slip','upgrade'].includes(q.state))latch(q,now);
+ }else if(q.state==='slip'&&t>=200){q.landed[2]=now;latch(q,now);q.face[2]=(q.face[2]+1)%36;q.state='pause';q.since=now}
+ else if(q.state==='pause'&&t>=800){
+   const roll=rand(100);
+   if(q.face[0]===q.face[1]&&q.face[2]!==q.face[0]&&roll<40){
+     q.state='chance';q.since=now;const target=(q.face[0]+36-q.face[2])%36,other=1+rand(34);q.steps=36+(rand(16)<4?target:other+Number(other>=target));cue('chance'+now,1480);
+   }else result(now,!rand(16));
+ }else if(q.state==='chance'&&t>=1800){q.landed[2]=now;latch(q,now);q.face[2]=(q.face[2]+q.steps)%36;result(now,!rand(16))}
+ else if(q.state==='upgrade'&&t>=220){q.landed.fill(now);q.red=true;result(now,false)}
+ else if(q.state==='result'&&t>=(q.won?4000:900))closeRound();
+}
+function closeRound(){
+ if(game?.state==='result'){carry={at:localSec(),face:game.face.slice()};window.sendSlot?.(carry.face)}
+ game=null;
+}
+function action(){
+ const now=Math.floor(performance.now());
+ if(now-began<10600)return;
+ if(game&&!(game.state==='result'&&!game.won)){if(game.state==='spin')advance(now,true);return}
+ if(hitAt(localSec())>=0)return;
+ if(audible)audioCtx.resume();
+ const a=rand(36),b=(a+1+rand(35))%36;
+ let c=(b+1+rand(35))%36;if(c===a)c=(a+1+Number(b===(a+1)%36))%36;
+ closeRound();game={state:'spin',landed:[],face:[],from:[a,b,c],n:0,speed:100,turn:now,since:now,deadline:3000};
+ cue('start'+now,620);
+}
+play.onclick=()=>{action();controls()};exit.onclick=()=>{closeRound();spin.disabled=false;controls();play.focus()};
+let tickAt=-1000;
+function controls(){
+ const now=performance.now();
+ if(game?.state==='spin'&&now-tickAt>=(reach()?160:200)){
+   tickAt=now;cue('tick'+now,reach()?1047:523);
+ }
+ const stopping=game?.state==='spin',locked=game&&!stopping&&(game.state!=='result'||game.won);
+ play.textContent=stopping?msg('■ ストップ','■ STOP'):locked?'…':msg('▶ スピン','▶ SPIN');
+ play.setAttribute('aria-disabled',String(Boolean(locked||spin.disabled&&!game)));
+ exit.hidden=!game;
+}
+function repeatSound(i,tag){
+ const buf=SOUND_LIST[i].buffer;
+ if(!buf||!audible||last===tag)return;
+ last=tag;
+ for(let j=0;j<3;j++){const x=audioCtx.createBufferSource();x.buffer=buf;x.connect(audioCtx.destination);voices.push(x);x.onended=()=>{voices=voices.filter(y=>y!==x)};x.start(audioCtx.currentTime+j*buf.duration)}
+}
+
 function caption(){
+ controls();
  sound.textContent=audible?msg('時計音 ON','Sound ON'):msg('時計音 OFF','Sound OFF');
  sound.setAttribute('aria-pressed',String(audible));
- spin.textContent=msg('▶ リールを回す','▶ Try your luck');
+ spin.textContent=msg('★ フィーバーデモ','★ Fever demo');
 }
 caption();id('langToggle').addEventListener('click',caption);
 sound.onclick=()=>{audible=!audible;if(audible)audioCtx.resume();else voices.forEach(x=>x.stop());caption()};
@@ -2263,21 +2396,28 @@ function cue(key,freq,buffer=null){
  if(last===key||!audible)return;
  last=key;
  const x=buffer?audioCtx.createBufferSource():audioCtx.createOscillator(),gain=audioCtx.createGain(),now=audioCtx.currentTime;
+ const click=String(key).startsWith('stop');
  if(buffer)x.buffer=buffer;else x.frequency.value=freq;
+ if(click){x.type='triangle';x.frequency.exponentialRampToValueAtTime(160,now+.027)}
  gain.gain.value=buffer?.65:.09;
- if(!buffer)gain.gain.exponentialRampToValueAtTime(.001,now+.17);
+ if(!buffer)gain.gain.exponentialRampToValueAtTime(.001,now+(click?.032:.17));
  x.connect(gain);gain.connect(audioCtx.destination);voices.push(x);
  x.onended=()=>{voices=voices.filter(y=>y!==x)};
- x.start();if(!buffer)x.stop(now+.18);
+ x.start();if(!buffer)x.stop(now+(click?.035:.18));
 }
 function demo(){
- if(performance.now()-began<10600)return;
+ if(game||performance.now()-began<10600)return;
  if(audible)audioCtx.resume();
  winner=Math.floor(Math.random()*36);began=performance.now();spin.disabled=true;
 }
 spin.onclick=demo;
 let sequence='',keyTime=0,originalSlot=0;
 window.addEventListener('keydown',e=>{
+ if(e.target.closest('input,textarea,select,[contenteditable=true],#wifiPanel'))return;
+ if(e.key==='Escape'&&game){exit.onclick();e.preventDefault();e.stopImmediatePropagation();return}
+ if((e.target===play||e.target===exit||e.target===spin||e.target===sound)&&[' ','Enter'].includes(e.key)){
+   e.stopImmediatePropagation();e.preventDefault();if(!e.repeat)e.target.click();return;
+ }
  if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target.closest('input,textarea,select,[contenteditable=true],#wifiPanel'))return;
  const key=({ArrowUp:'U',ArrowDown:'D',ArrowLeft:'L',ArrowRight:'R'})[e.key]||e.key.toLowerCase();
  if(Date.now()-keyTime>8000)sequence='';
@@ -2297,21 +2437,29 @@ const drop=t=>54-Math.ceil(Math.min(220,Math.max(0,220-t))**2*54/48400);
 function frame(){
  const date=new Date(),ms=date.getTime()-date.getTimezoneOffset()*60000,s=Math.floor(ms/1000),phase=ms%1000;
  const elapsed=Math.floor(performance.now()-began),demoing=elapsed<10600;
- if(!demoing&&spin.disabled)spin.disabled=false;
- const start=hitAt(s),special=!demoing&&start>=0&&seven(start),hour=!demoing&&start>=0&&start%3600===0;
- const age=demoing?elapsed-6600:start<0?-1:ms-start*1000-220,win=age>=0;
+ const now=Math.floor(performance.now());
+ if(carry&&s>=carry.at+3600)carry=null;
+ const fixed=s%3600<4||[40271,80542].some(x=>s%86400>=x&&s%86400<x+4);
+ if(game&&fixed)game=null;
+ if(game)advance(now,false);
+ spin.disabled=demoing||!!game;controls();
+ const paid=game?.state==='result'&&game.won;
+ const start=game?-1:hitAt(s),special=game?game.red:!demoing&&start>=0&&seven(start),hour=!demoing&&start>=0&&start%3600===0;
+ const age=game?(paid?now-game.since:-1):demoing?elapsed-6600:start<0?-1:ms-start*1000-220,win=age>=0;
  const jackpot=demoing||hour&&date.getHours()===12;
+ const title=!game?'R E E L   C L O C K':game.state==='spin'?(reach()?'REACH!':'STOP '+(game.n+1)+'/3'):['chance','upgrade'].includes(game.state)?'CHANCE!':game.state==='result'?'SPIN AGAIN':'...';
  const lamps=['#871339','#9c461a','#5a6014','#14664b','#105675','#251d76','#681a6c'];
- rect(0,0,240,90,special&&win?lamps[Math.floor(age/240)%7]:win?'#551032':'#080e21');
+ rect(0,0,240,90,game&&reach()?'#451638':special&&win?lamps[Math.floor(age/240)%7]:win?'#551032':'#080e21');
  g.textAlign='center';g.font='bold 10px monospace';g.fillStyle=win?'#ffdc69':'#65e9e3';
- g.fillText(win?(special?'SUPER JACKPOT!':jackpot?'JACKPOT!':hour?'TRIPLE!':'MATCH!'):demoing?'SPIN!':'R E E L   C L O C K',120,12);
+ g.fillText(win?(special?'SUPER JACKPOT!':jackpot?'JACKPOT!':paid?'FEVER!':hour?'TRIPLE!':'MATCH!'):demoing?'SPIN!':title,120,12);
  for(let k=0;k<7;k++)for(let side of [-1,1])rect(119+side*(57+k*9),7,3,2,win?'#ffcb4d':'#25616f');
  for(let r=0;r<3;r++){
    const x=42+r*78;
-   rect(x-36,17,72,70,win?'#ffe373':'#39677a');rect(x-34,19,68,66,win?'#ce711a':'#182938');
+   rect(x-36,17,72,70,win||game?.n===r?'#ffe373':'#39677a');rect(x-34,19,68,66,win?'#ce711a':'#182938');
    rect(x-31,22,62,60,win?'#300e2c':'#090f22');
    if(win)for(let k=0;k<10;k++)for(let y of [18,83])rect(x-28+k*6,y,3,3,(k+Math.floor(age/85))%4<2?'#fff':'#ff9900');
-   let i=slot(s,r),prev=slot(s-1,r),delta=i===prev?54:drop(phase);
+   let i=0,prev=0,delta=54;
+   if(!game&&!demoing){i=slot(s,r);prev=slot(s-1,r);delta=i===prev?54:drop(phase)}
 
    if(demoing){
      const left=(r?1600:800)-elapsed,period=80+10*r;
@@ -2320,24 +2468,20 @@ function frame(){
      else if(r===2){behind=Math.max(0,5-Math.floor(-left/1000));if(behind&&-left%1000>=780){behind--;delta=drop(-left%1000-780)}}
      i=(winner+108-behind)%36;prev=(i+35)%36;
    }
+   if(game)[i,delta,prev]=pos(r,now);
    const interval=SOUND_LIST[i]?.animIntervalMs;
    const moving=win&&Math.floor(age/(interval>20?interval:130))%2===0;
    const jump=hour||special?age>=600&&Math.floor(age/150)%2:moving;
    g.save();g.beginPath();g.rect(x-31,23,62,58);g.clip();
    if(delta<54)tile(x-24,28+delta,prev,false);
-   tile(x-24,28+delta-54-(jump?2:0),i,moving);g.restore();
+   const dy=game&&r<game.n&&now-game.landed[r]<150?bounce(r,now):jump?-2:0;
+   tile(x-24,28+delta-54+dy,i,moving);g.restore();
    for(let k=0;k<4;k++)for(let side of [-1,1])rect(x+side*(33-k),49+k,1,7-2*k,'#ffd46b');
  }
- if(special&&win&&age<1500){let n=Math.floor(age/150),f=[392,0,523,0,659,784,1047,1319,1568,2093][n];if(f)cue(start+'-'+n,f)}
+ if(special&&win&&age<1500){let n=Math.floor(age/150),f=[392,0,523,0,659,784,1047,1319,1568,2093][n];if(f)cue((game?game.since:start)+'-'+n,f)}
  if(demoing&&age>=-3000&&age<0)cue(began+'-'+Math.ceil(-age/1000),1200);
- if(demoing&&win){
-   const buf=SOUND_LIST[winner].buffer;
-   if(buf&&last!==began&&audible){
-     last=began;
-     for(let i=0;i<3;i++){const x=audioCtx.createBufferSource();x.buffer=buf;x.connect(audioCtx.destination);voices.push(x);x.onended=()=>{voices=voices.filter(y=>y!==x)};x.start(audioCtx.currentTime+i*buf.duration)}
-   }
- }
- setTimeout(frame,document.hidden?500:demoing||start>=0||phase<240?25:Math.min(250,1000-phase));
+ if(demoing&&win)repeatSound(winner,began);
+ setTimeout(frame,document.hidden?500:game||demoing||start>=0||phase<240?25:Math.min(250,1000-phase));
 }
 frame();
 

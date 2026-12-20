@@ -2,6 +2,7 @@
 // Clock follows SOUND TERRARIUM's UTC + local offset and offline fallback.
 // Separate NVS namespace. Never read other applications' Wi-Fi credentials.
 namespace Reels {
+#include "slot.h"
 enum Page { Board, Clock, Menu, Date, Network, Password, Zone, Picker };
 Page page=Board;
 String input,ssid,pass,proposed;
@@ -114,13 +115,58 @@ void disconnect(){paint=0;}
 #endif
 void webCommand(char *cmd);
 bool fromUsb=false;
+// Clock seed only. Spin inputs and outcomes stay local until the result closes.
+struct ResultLink {
+ bool on=false,dirty=false;
+ int zone=9999;
+ int64_t local()const{return base?(base+esp_timer_get_time()/1000)/1000+offset*60:0;}
+ void close(){on=dirty=false;zone=9999;}
+ void publish(){
+   if(!on||!dirty||!Serial||Serial.availableForWrite()<24)return;
+   dirty=false;
+   if(zone!=offset||!base){Serial.print("SR84 ZONE\n");return;}
+   int64_t sec=local();
+   if(!carry.valid(sec)){Serial.print("SR84 RESET\n");return;}
+   char buf[64];snprintf(buf,sizeof buf,"SR84 %lld %d %d %d\n",(long long)carry.at,carry.face[0],carry.face[1],carry.face[2]);
+   Serial.print(buf);
+ }
+ void receive(const char *s){
+   if(!strcmp(s,"HELLO")){close();on=true;Serial.print("SR84 READY\n");return;}
+   if(!strcmp(s,"OFF")){close();return;}
+   if(!on||strncmp(s,"SET ",4)||strlen(s)!=10)return;
+   int values[3];
+   for(int i=0;i<6;i++)if(s[4+i]<'0'||s[4+i]>'9')return;
+   for(int i=0;i<3;i++){
+     values[i]=(s[4+2*i]-'0')*10+s[5+2*i]-'0';
+     if(values[i]>=36)return;
+   }
+   if(!base||offset!=zone){Serial.print("SR84 ZONE\n");return;}
+   carry.at=local();for(int i=0;i<3;i++)carry.face[i]=values[i];
+   dirty=true;paint=0;
+ }
+ void finish(){
+   if(game.stage!=SlotGame::Result)return;
+   carry.at=local();
+   for(int i=0;i<3;i++)carry.face[i]=game.stop[i];
+   dirty=on;
+ }
+} results;
 void usbClock(uint32_t now){
   static char line[224];
   static int count=0;
   static uint32_t sent=0;
   static bool acknowledged=false;
-  if(!Serial){count=0;acknowledged=false;return;}
-  if(uint32_t(now-sent)>=(acknowledged?3000UL:1000UL) && Serial.availableForWrite()>=24){
+  static bool offline=false;
+  static uint32_t sinceOffline=0;
+  if(!Serial){
+    if(!offline){offline=true;sinceOffline=now;}
+    if(uint32_t(now-sinceOffline)>=3000)results.close();
+    count=0;acknowledged=false;return;
+  }
+  if(offline){offline=false;sent=now-1000;results.dirty=results.on;}
+  results.publish();
+  if(uint32_t(now-sent)>=(1000UL) && Serial.availableForWrite()>=24){
+    Serial.print(results.on?"SR86 LINK 1\n":"SR86 LINK 0\n");
     Serial.print("SOUNDBOARD-79 READY\n");sent=now;
   }
   for(int i=0;i<64 && Serial.available();i++){
@@ -133,6 +179,7 @@ void usbClock(uint32_t now){
       continue;
     }
     int len=count;count=0;
+    if(len>=5&&!strncmp(line,"SR84 ",5)){line[len]=0;results.receive(line+5);continue;}
     if(len>=5 && !strncmp(line,"SBW1 ",5)){
       line[len]=0;webCommand(line+5);memset(line,0,sizeof line);continue;
     }
@@ -150,14 +197,21 @@ void usbClock(uint32_t now){
     const int64_t utc=strtoll(line+5,nullptr,10)*(split==15?1000LL:1LL);
     int zone=atoi(line+split+1);
     if(utc<1704067200000LL||utc>=4102444800000LL||zone< -720||zone>840)continue;
-    // A confirmed NTP clock survives USB reconnects, including its time zone.
-    // USB fallback must never cancel a pending attempt or reset its timeout.
-    if(base && ntpProtected && autoNet && ssid.length()){
+    results.zone=zone;
+    const bool protect=base&&ntpProtected&&autoNet&&ssid.length();
+    if(!protect){
+      ntpProtected=false;manual=false;fromUsb=true;paint=0;
+      base=utc-esp_timer_get_time()/1000;
+      if(offset!=zone){carry.at=0;store("zone",zone);offset=zone;}
+    }
+    int64_t local=(base+esp_timer_get_time()/1000)/1000+offset*60;
+    if(!carry.valid(local))carry.at=0;
+    if(carry.at&&zone==offset){
+      char buf[64];snprintf(buf,sizeof buf,"SBS1 %lld %d %d %d\n",(long long)carry.at,carry.face[0],carry.face[1],carry.face[2]);Serial.print(buf);
+    }else Serial.print("SBS1 RESET\n");
+    if(protect){
       acknowledged=true;Serial.print(offset==zone?"SB79 NTP\n":"SB79 NTP ZONE\n");continue;
     }
-    ntpProtected=false;manual=false;fromUsb=true;paint=0;
-    base=utc-esp_timer_get_time()/1000;
-    if(offset!=zone){store("zone",zone);offset=zone;}
     acknowledged=true;
     Serial.print("SB79 OK\n");
   }
@@ -243,8 +297,8 @@ void reportNet(){
 void webCommand(char *cmd){
   if(!strcmp(cmd,"HELLO8")){reply("SOUNDBOARD 8");return;}
   if(!strcmp(cmd,"HELLO")){reply("SOUNDBOARD 1");return;}
-  if(!strcmp(cmd,"STATUS")){reportNet();reply("OK");return;}
-  if(fever||webScan||webTrial||testing||scanning||page==Network||page==Password||page==Picker||isPlaying){
+  if(!strcmp(cmd,"STATUS")){reportNet();reply(webTrial?"CONNECTING":"OK");return;}
+  if(game.active()||fever||webScan||webTrial||testing||scanning||page==Network||page==Password||page==Picker||isPlaying){
     reply("BUSY");return;
   }
   if(!strcmp(cmd,"SCAN")){
@@ -315,7 +369,7 @@ void tick(uint32_t now){
 #ifndef SB_USB_ONLY
   if(!online){
     // Allow startup to settle. Defer radio startup during playback.
-    if(autoNet&&!manual&&!isPlaying&&ssid.length() &&
+    if(!game.active()&&autoNet&&!manual&&!isPlaying&&ssid.length() &&
        uint32_t(now-attempt)>=(bootPending?4500UL:retryDelay()) &&
        !M5Cardputer.Speaker.isPlaying())connectClock();
     return;
@@ -371,7 +425,7 @@ bool setDate(){
   base=(int64_t(epoch)-offset*60)*1000-esp_timer_get_time()/1000;
   return true;
 }
-void go(Page next){picked=false;if(page==Picker)endScan();reveal=false;page=next;paint=0;input="";invalid=false;editing=offset;}
+void go(Page next){game.stage=SlotGame::Idle;picked=false;if(page==Picker)endScan();reveal=false;page=next;paint=0;input="";invalid=false;editing=offset;}
 void key(char c,bool enter,bool del,bool tab,bool esc){
   if(page==Clock){go(tab?Menu:Board);return;}
   if(esc||tab){if(page==Menu)saveError=false;go(page==Menu?Board:Menu);return;}
@@ -531,6 +585,7 @@ int middle(int64_t sec){
 }
 bool seven(int64_t s){return s%86400==0||s%86400==40271||s%86400==80542;}
 int rawSlot(int64_t s,int r){
+ if(carry.valid(s))return carry.get(s,r);
  int l=s/3600%36;
  if(!r)return l;
  if(r==1)return middle(s);
@@ -542,7 +597,7 @@ int rawSlot(int64_t s,int r){
 int64_t matchStart(int64_t sec){
  for(int b=0;b<4;b++){
    int64_t s=sec-b;
-   if(seven(s)||s%3600==0||(rawSlot(s,0)==rawSlot(s,2)&&middle(s)==rawSlot(s,0)))return s;
+   if(seven(s)||s%3600==0||((!carry.valid(sec)||s>carry.at)&&rawSlot(s,0)==rawSlot(s,2)&&rawSlot(s,1)==rawSlot(s,0)))return s;
  }
  return -1;
 }
@@ -657,27 +712,30 @@ void draw(int64_t ms,int elapsed=-1){
   const int num[]={t.tm_hour,t.tm_min,t.tm_sec};
   const int phase=ms%1000;
   const int step=phase>=220?54:54-((220-phase)*(220-phase)*54+48399)/48400;
-  const int64_t start=matchStart(sec);
-  const bool superWin=!demo&&start>=0&&seven(start);
-  const bool hourly=!demo&&start>=0 && start%3600==0;
+  const bool play=!demo&&game.active();
+  const uint32_t now=millis();
+  const bool paid=play&&game.stage==SlotGame::Result&&game.won;
+  const int64_t start=play?(paid?sec:-1):matchStart(sec);
+  const bool superWin=play?game.sevenWin:!demo&&start>=0&&seven(start);
+  const bool hourly=!play&&!demo&&start>=0 && start%3600==0;
   const bool jackpot=demo?!spinning:(hourly && t.tm_hour==12);
-  const int age=demo?elapsed-hitTime:start<0?-1:int(ms-start*1000)-220;
+  const int age=play?(paid?int(now-game.since):-1):demo?elapsed-hitTime:start<0?-1:int(ms-start*1000)-220;
   const bool win=age>=0;
   if(clockSound && superWin && age>=0 && age<1500){
     static int64_t lastNote=-1;
     int n=age/150;
     static const int notes[]={392,0,523,0,659,784,1047,1319,1568,2093};
-    if(lastNote!=start*10+n && notes[n]){
+    if(lastNote!=(play?-int64_t(game.since)-n:start*10+n) && notes[n]){
       static const uint8_t soft[]={128,134,139,143,144,143,139,134,128,122,117,113,112,113,117,122};
-      lastNote=start*10+n;M5Cardputer.Speaker.tone(notes[n],n==9?350:125,-1,true,soft,sizeof soft);
+      lastNote=play?-int64_t(game.since)-n:start*10+n;M5Cardputer.Speaker.tone(notes[n],n==9?350:125,-1,true,soft,sizeof soft);
     }
   }
-  const bool showPlay=win && playFrame(demo?winner:rawSlot(start,0),age);
+  const bool showPlay=win && playFrame(play?game.stop[0]:demo?winner:rawSlot(start,0),age);
   static const uint16_t spectrum[]={0x800A,0x8120,0x52A0,0x0348,0x02D0,0x2810,0x5010};
   const uint16_t accent=superWin?0xFFE0:jackpot?0xFFE7:gold;
-  canvas.fillSprite(superWin&&win?spectrum[age/240%7]:win?(jackpot?0xA045:0x4811):bg);
+  canvas.fillSprite(play&&game.reach()?0x3010:superWin&&win?spectrum[age/240%7]:win?(jackpot?0xA045:0x4811):bg);
   if(win){
-    const char *msg=superWin?"SUPER JACKPOT!":jackpot?"JACKPOT!":hourly?"TRIPLE!":"MATCH!";
+    const char *msg=superWin?"SUPER JACKPOT!":jackpot?"JACKPOT!":paid?"FEVER!":hourly?"TRIPLE!":"MATCH!";
     const int left=120-6*strlen(msg);
     canvas.setTextSize(2);canvas.setTextColor(accent);
     canvas.setCursor(left,1);canvas.print(msg);
@@ -685,7 +743,12 @@ void draw(int64_t ms,int elapsed=-1){
       for(int k=0;k<3;k++)sparkle(120+side*(59+18*k),8,2+(age/115+k)%4,k==1?ice:accent);
     }
   }else{
-    if(spinning){label(104,5,gold,"SPIN!");}else{
+    if(play){
+      const char *title=game.stage==SlotGame::Chance||game.stage==SlotGame::Upgrade?"* CHANCE! *":
+        game.stage==SlotGame::Spin?(game.reach()?"REACH!  SPACE/OK STOP":"SPACE / OK : STOP"):
+        game.stage==SlotGame::Result?"SPACE / OK : SPIN":"...";
+      label(120-3*strlen(title),5,game.reach()&&(now/140)%2?ice:gold,title);
+    }else if(spinning){label(104,5,gold,"SPIN!");}else{
     label(7,5,ice,"");canvas.printf("%04d.%02d.%02d %s",1900+t.tm_year,1+t.tm_mon,t.tm_mday,
       (const char*[]){"SUN","MON","TUE","WED","THU","FRI","SAT"}[t.tm_wday]);
     label(151,5,gold,online?"SYNC...":manual?"MANUAL":fromUsb?"USB":"NTP");
@@ -708,10 +771,20 @@ void draw(int64_t ms,int elapsed=-1){
         sparkle(cx+side*28,104,3+(age/130+r)%3,ice);
       }
     }
-    int idx=reelAt(sec,r),prev=reelAt(sec-1,r);
+    int idx=0,prev=0;
+    if(!play&&!demo){idx=reelAt(sec,r);prev=reelAt(sec-1,r);}
     int delta=idx==prev?54:step;
+    if(play){
+      idx=game.position(r,now,delta);
+      prev=idx==36?game.stop[r]:(idx+35)%36;
+      if(game.stage==SlotGame::Spin&&r==game.n)canvas.drawRoundRect(cx-36,17,72,70,6,gold);
+    }
     if(demo)bonusFrame(elapsed,r,idx,prev,delta);
     int jump=(hourly||superWin)?(age>=600&&(age/150)%2?2:0):showPlay?2:0;
+    if(play&&r<game.n){
+      uint32_t ageStop=now-game.landed[r];
+      if(ageStop<150)jump=-game.bounce(r,now);
+    }
     if(delta<54)tile(cx-24,28+delta,prev,false);
     tile(cx-24,28+delta-54-jump,idx,showPlay);
     for(int k=0;k<4;k++)for(int sign:{-1,1})canvas.fillRect(cx+sign*(33-k),49+k,1,7-2*k,gold);
@@ -724,6 +797,7 @@ void draw(int64_t ms,int elapsed=-1){
     for(int k=0;k<28;k++)canvas.fillRect(9+8*k,125,5,5,((k+age/80)%5==0)?TFT_WHITE:accent);
     return;
   }
+  if(!play&&!demo){label(68,121,ice,"SPACE / OK : SPIN");canvas.fillRect(8,132,224,2,0x2187);canvas.fillRect(8,132,1+int((ms%60000)*223/60000),2,ice);return;}
   canvas.fillRect(8,126,224,3,0x2187);
   canvas.fillRect(8,126,1+int((ms%60000)*223/60000),3,win?gold:ice);
 }
@@ -751,6 +825,68 @@ template<class K> bool editKeys(K &kb,bool tab,bool enter,bool del,bool esc){
   previous=mask;
   if(edit&&down){key(0,down&2,down&4,down&1,down&8);blocked=true;paint=0;}
   return edit;
+}
+bool slotInput(bool down,bool cancel,uint32_t now){
+  static bool held=false;
+  bool edge=down&&!held&&!blocked;held=down;
+  if(cancel&&game.active()){results.finish();blocked=false;}
+  if(page!=Clock||!base||fever||cancel){game.stage=SlotGame::Idle;return false;}
+  const int64_t ms=base+esp_timer_get_time()/1000+int64_t(offset)*60000;
+  int64_t sec=ms/1000;
+  if(carry.at&&!carry.valid(sec))carry.at=0;
+  if(game.active()&&(sec%3600<4||(sec%86400>=40271&&sec%86400<40275)||(sec%86400>=80542&&sec%86400<80546))){
+    // Interrupted rounds leave the previous clock seed unchanged.
+    game.stage=SlotGame::Idle;paint=0;
+  }
+  if(!game.active()&&!down)return false;
+  if(!down)blocked=false;
+  if(down)blocked=true;
+  auto old=game.stage;int before=game.n;
+  if(edge&&(!game.active()||(old==SlotGame::Result&&!game.won))){
+    if(matchStart(sec)<0&&!webScan&&!webTrial&&!testing){
+      int a=random(36),b=(a+1+random(35))%36,c=(b+1+random(35))%36;
+      if(c==a)c=(a+1+(b==(a+1)%36))%36;
+      results.finish();game.begin(now,a,b,c);
+    }
+  }else if(game.active()){
+    if(old==SlotGame::Result&&now-game.since>=(game.won?4000U:900U))results.finish();
+    game.update(now,edge,random(100),random(16),random(34));
+  }
+  static uint32_t tickAt=0;
+  const bool landing=(game.n>before&&game.stage!=SlotGame::Slip&&game.stage!=SlotGame::Upgrade)
+    ||(old==SlotGame::Slip&&game.stage==SlotGame::Pause)
+    ||(old==SlotGame::Chance&&game.stage==SlotGame::Result);
+  if(landing&&clockSound){
+    tickAt=now;
+    static const uint8_t latch[]={128,143,144,132,123,113,120,124,129,137,131,119,125,131,126,128};
+    M5Cardputer.Speaker.tone(710,24,-1,true,latch,sizeof latch);
+  }
+  if(game.stage!=old||game.n!=before){
+
+    paint=0;
+    if(game.stage==SlotGame::Result){
+
+      if(game.won&&!game.sevenWin&&clockSound){
+        const auto &snd=SOUND_LIST[game.stop[0]];
+        if(snd.wavData&&snd.wavLen)M5Cardputer.Speaker.playWav(snd.wavData,snd.wavLen,3);
+      }
+    }else if(!landing&&clockSound&&game.active()&&game.stage!=SlotGame::Slip){
+      static const uint8_t note[]={128,134,139,143,144,143,139,134,128,122,117,113,112,113,117,122};
+      int hz=game.stage==SlotGame::Chance?1480:game.stage==SlotGame::Upgrade?1568:620;
+      M5Cardputer.Speaker.tone(hz,115,-1,true,note,sizeof note);
+      tickAt=now;
+    }
+  }
+  if(clockSound && game.stage==SlotGame::Spin && uint32_t(now-tickAt)>=(game.reach()?160U:200U)){
+    tickAt=now;
+    static const uint8_t click[]={128,131,133,134,135,134,133,131,128,125,123,122,121,122,123,125};
+    M5Cardputer.Speaker.tone(game.reach()?1047:523,9,-1,true,click,sizeof click);
+  }
+  if(!game.active()&&M5Cardputer.Keyboard.isPressed())blocked=true;
+  if(!paint||uint32_t(now-paint)>=25){
+    paint=now;draw(ms);canvas.pushSprite(0,0);
+  }
+  return true;
 }
 bool handle(bool pressed,bool tab,bool enter,bool del,bool esc,char c,uint32_t now){
 
